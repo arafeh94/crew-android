@@ -53,14 +53,17 @@ private val pagesSaver = listSaver<androidx.compose.runtime.snapshots.SnapshotSt
         val top = pages.lastOrNull()
         LaunchedEffect(top, tab) { val at = when (top?.name) { "issue" -> "issueText" to top.id; "talk" -> "thread" to top.id; "chat" -> "chat" to top.id; "output" -> "output" to top.id; "pr" -> "prText" to top.id; else -> null }; if (at == null || at.second.isEmpty() || at.second.startsWith("+")) crew.look(null) else crew.look(at.first, at.second) }
         BackHandler(pages.isNotEmpty() || tab != "inbox") { if (pages.isNotEmpty()) s.back() else tab = "inbox" }
-        AnimatedContent(pages.size to top, Modifier.fillMaxSize(), {
+        val bad = w.requests.filter { it.step.bad && !it.seen && !it.act.quiet && !told(it, top) }
+        // Above the page and not over it, so that it never covers what is being written.
+        Column(Modifier.fillMaxSize()) { if (bad.isNotEmpty()) Trouble(bad)
+        AnimatedContent(pages.size to top, Modifier.weight(1f).then(if (bad.isNotEmpty()) Modifier.consumeWindowInsets(WindowInsets.statusBars) else Modifier), {
             val deeper = targetState.first > initialState.first; val same = targetState.first == initialState.first
             if (same) fadeIn(tween(120)) togetherWith fadeOut(tween(90)) else (slideInHorizontally(tween(220)) { if (deeper) it / 6 else -it / 12 } + fadeIn(tween(180))) togetherWith (slideOutHorizontally(tween(180)) { if (deeper) -it / 12 else it / 6 } + fadeOut(tween(120)))
         }, label = "page") { (depth, page) ->
             if (page == null) Home(tab, { tab = it }, kept, person, { person = it })
             else kept.SaveableStateProvider("${depth - 1} ${page.save()}") { Column(Modifier.fillMaxSize().background(look.page)) { Page(page) } }
         }
-        Trouble(top, Modifier.align(Alignment.BottomCenter).padding(bottom = if (top == null) 72.dp else 0.dp))
+        }
     } }
 }
 @Composable private fun Page(r: Route) { when (r.name) {
@@ -85,10 +88,9 @@ private val pagesSaver = listSaver<androidx.compose.runtime.snapshots.SnapshotSt
 @Composable private fun Fab(says: String, modifier: Modifier, act: () -> Unit) = Box(modifier.padding(end = 20.dp, bottom = 16.dp).size(56.dp).tap(RoundedCornerShape(18.dp), act = act).background(look.accent), Alignment.Center) { Sign(Icon.Plus, 26f, look.onAccent, says) }
 
 /** A request that didn't work, when the page on screen doesn't say so itself. */
-@Composable private fun Trouble(top: Route?, modifier: Modifier) { val s = shell; val bad = s.world.requests.filter { it.step.bad && !it.seen && !it.act.quiet && !told(it, top) }; val r = bad.lastOrNull()
-    AnimatedVisibility(r != null, modifier.navigationBarsPadding(), fadeIn(), fadeOut()) { var shown by remember { mutableStateOf(r) }; if (r != null) shown = r; val x = shown ?: return@AnimatedVisibility
-        Row(Modifier.padding(12.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(look.card2).border(1.dp, look.line, RoundedCornerShape(14.dp)).padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp).semantics { liveRegion = LiveRegionMode.Polite }, verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) { Say(x.label, 14.5f, weight = Semi, lines = 1); Say(x.text.ifEmpty { "It didn't work" }, 13f, look.bad, lines = 3) }; TextBtn("OK") { bad.forEach { s.crew.seen(it.id) } } }
+@Composable private fun Trouble(bad: List<Request>) { val s = shell; val x = bad.last()
+    Row(Modifier.statusBarsPadding().padding(horizontal = 12.dp, vertical = 6.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(look.card2).border(1.dp, look.line, RoundedCornerShape(14.dp)).padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp).semantics { liveRegion = LiveRegionMode.Polite }, verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) { Say(x.label, 14.5f, weight = Semi, lines = 1); Say(x.text.ifEmpty { "It didn't work" }, 13f, look.bad, lines = 3) }; TextBtn("OK") { bad.forEach { s.crew.seen(it.id) } }
     }
 }
 private fun told(r: Request, top: Route?): Boolean { val (t, k) = r.about.split('|', limit = 2).let { it[0] to it.getOrElse(1) { "" } }; return when (top?.name) { "issue" -> t == "issue" && k == top.id; "talk" -> t == "thread" && k == top.id || r.act == Act.AskSend && t.isEmpty(); "chat" -> r.act == Act.ChatSend; "pr" -> t == "pr" && k == top.id

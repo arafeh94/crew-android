@@ -16,7 +16,7 @@ fun makeLink(context: Context, listener: CloudListener): Link =
  * --es theme dark|light|phone, --es open issue|talk|... --es id SHOP-214 --es more text
  */
 fun startsWith(crew: Crew, intent: Intent): Route? {
-    intent.getStringExtra("link")?.let { crew.link.let { l -> (l as? FakeLink)?.context }?.getSharedPreferences(PREFS, Context.MODE_PRIVATE)?.edit()?.putString("link", it)?.commit() }
+    intent.getStringExtra("link")?.let { crew.app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("link", it).commit() }
     intent.getStringExtra("theme")?.let(crew::theme)
     intent.getStringExtra("pc")?.let { (crew.link as? FakeLink)?.set(it) }
     return intent.getStringExtra("open")?.let { Route(it, intent.getStringExtra("id").orEmpty(), intent.getStringExtra("more").orEmpty()) }

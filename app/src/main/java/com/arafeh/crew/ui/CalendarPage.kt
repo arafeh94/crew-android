@@ -64,9 +64,10 @@ fun slots(all: List<Meeting>, day: LocalDate, times: Times): List<Slot> {
     w.meetings[shown]?.let { MeetingSheet(it, now) { shown = "" } }
 }
 
-private val tall = 74.dp
+private val HOUR = 74.dp
 @Composable private fun Day(list: List<Meeting>, day: LocalDate, today: LocalDate, now: Long, open: (String) -> Unit) { val s = shell; val slots = remember(list, day) { slots(list, day, s.times) }
     val here = s.times.hour(now); val from = minOf(9, slots.minOfOrNull { floor(it.from).toInt() } ?: 9).coerceAtLeast(0); val to = maxOf(17, slots.maxOfOrNull { ceil(it.to).toInt() } ?: 17).coerceAtMost(24)
+    val big = LocalDensity.current.fontScale.coerceIn(1f, 1.6f); val tall = HOUR * big
     val next = nextMeeting(s.world, s.times, now)?.id; val scroll = rememberScrollState(); val px = with(LocalDensity.current) { tall.toPx() }
     LaunchedEffect(day) { scroll.scrollTo(if (day == today && here > from + 2) ((here - from - 1.5f) * px).toInt() else 0) }
     BoxWithConstraints(Modifier.fillMaxSize().verticalScroll(scroll)) { val wide = maxWidth - 82.dp
@@ -83,8 +84,8 @@ private val tall = 74.dp
                     Row(Modifier.fillMaxWidth().height(high).clip(RoundedCornerShape(8.dp)).background(look.page).background(look.soft(c))) { Box(Modifier.width(4.dp).fillMaxHeight().background(c))
                         val sub = s.times.clock(m.from) + (if (high > 40.dp && m.to - m.from < 50 * 60_000 && x.columns == 1) " to ${s.times.clock(m.to)}" else "") + if (m.cancelled) ", cancelled" else if (m.answer == "declined") ", declined" else if (asks) ", not answered" else if (m.by.isNotEmpty() && m.answer != "organizer") ", ${s.short(m.by)}" else ""
                         val ink = if (gone) look.faint else look.text; val quiet = if (asks) look.warn else if (gone) look.faint else look.quiet
-                        if (high < 40.dp) Row(Modifier.fillMaxSize().padding(horizontal = 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { Say(m.title, 14.5f, ink, Semi, 1, Modifier.weight(1f, false)); Say(sub, 13f, quiet, lines = 1) }
-                        else Column(Modifier.fillMaxSize().padding(start = 12.dp, end = 8.dp, top = 6.dp)) { Say(m.title, 14.5f, ink, Semi, if (high > 80.dp) 2 else 1); Say(sub, 13f, quiet, lines = 1) } }
+                        if (high < 40.dp * big) Row(Modifier.fillMaxSize().padding(horizontal = 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { Say(m.title, 14.5f, ink, Semi, 1, Modifier.weight(1f, false)); Say(sub, 13f, quiet, lines = 1) }
+                        else Column(Modifier.fillMaxSize().padding(start = 12.dp, end = 8.dp, top = 6.dp)) { Say(m.title, 14.5f, ink, Semi, if (high > 80.dp * big) 2 else 1); Say(sub, 13f, quiet, lines = 1) } }
                 } } }
             if (day == today && here >= from && here <= to) { Box(Modifier.offset(62.dp, y(here) - 1.dp).fillMaxWidth().height(2.dp).background(look.bad)); Box(Modifier.offset(57.dp, y(here) - 5.dp).size(10.dp).clip(CircleShape).background(look.bad)) }
         }

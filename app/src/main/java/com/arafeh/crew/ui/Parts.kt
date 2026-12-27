@@ -99,6 +99,12 @@ fun style(size: Float, color: Color, weight: FontWeight = FontWeight.Normal, hei
     }
 }
 
+/** A list that is upside down: what is sent here comes into sight, and what arrives does when the end was in sight. */
+@Composable fun FollowEnd(list: androidx.compose.foundation.lazy.LazyListState, newest: String?, sent: String?) {
+    androidx.compose.runtime.LaunchedEffect(sent) { if (sent != null) list.scrollToItem(0) }
+    androidx.compose.runtime.LaunchedEffect(newest) { if (list.firstVisibleItemIndex <= 2) list.scrollToItem(0) }
+}
+
 /** A coloured word: a status. */
 @Composable fun Word(text: String, color: Color, modifier: Modifier = Modifier) =
     Box(modifier.heightIn(min = 24.dp).clip(CircleShape).background(look.soft(color)).padding(horizontal = 9.dp, vertical = 3.dp), Alignment.Center) { Say(text, 12f, color, Semi, 1) }

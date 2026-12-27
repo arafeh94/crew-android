@@ -51,7 +51,7 @@ data class World(
 }
 
 /** The one place that knows the records, the requests and the PC. Work runs on one background thread; [world] is what came out. */
-class Crew(private val app: Context, makeLink: (Context, CloudListener) -> Link) : CloudListener {
+class Crew(internal val app: Context, makeLink: (Context, CloudListener) -> Link) : CloudListener {
     private val book = Book(app)
     private val prefs = app.getSharedPreferences("crew", Context.MODE_PRIVATE)
     private val worker = Executors.newSingleThreadExecutor { Thread(it, "Crew records") }.asCoroutineDispatcher()

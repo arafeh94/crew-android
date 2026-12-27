@@ -79,8 +79,9 @@ private fun modeName(m: String) = when (m) { "read" -> "Read only"; "", "auto" -
     Column(Modifier.fillMaxSize()) {
         Bar(t?.title ?: if (new) "New chat" else "Chat", t?.let { listOf(it.project, it.branch).filter { x -> x.isNotEmpty() }.joinToString(", ") } ?: if (new) w.projects[project]?.name else null,
             if (new) emptyList() else listOf("New chat here" to { s.go(Route("talk", "+" + t?.projectId.orEmpty())) }, "Copy the last answer" to { s.copy(turns.lastOrNull { !it.mine }?.text.orEmpty()) }))
+        val list = rememberLazyListState(); FollowEnd(list, turns.lastOrNull()?.id, (mine + answering).lastOrNull()?.id)
         // Upside down, so the newest part stays in place while it grows; one that is shorter than the screen still begins at the top.
-        LazyColumn(Modifier.weight(1f), rememberLazyListState(), PaddingValues(top = 12.dp, bottom = 12.dp), reverseLayout = true, verticalArrangement = Arrangement.Top) {
+        LazyColumn(Modifier.weight(1f), list, PaddingValues(top = 12.dp, bottom = 12.dp), reverseLayout = true, verticalArrangement = Arrangement.Top) {
             items(stopping + answering, { "wait " + it.id }) { WaitLine(it, Modifier.padding(horizontal = 20.dp), named = true) }
             items(mine.asReversed(), { "sent " + it.id }) { r -> Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), horizontalAlignment = Alignment.End) { Mine(r.arg("text").ifEmpty { "A picture" }); if (slow(r)) WaitLine(r) else if (r.step.open) Say("Sending", 12f, look.faint, modifier = Modifier.padding(top = 4.dp)) } }
             if (t?.state == "working") item("live") { Live(t) }

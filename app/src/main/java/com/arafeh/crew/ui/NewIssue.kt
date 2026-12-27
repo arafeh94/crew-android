@@ -45,6 +45,15 @@ private val priorities = listOf("Highest", "High", "Medium", "Low", "Lowest")
     val drafting = ask?.step?.open == true || ask?.step == Step.Done && draft == null && !have
     fun draftIt() { focus.clearFocus(); val id = s.send(Wishes.draft(text.trim(), adding.read())); if (id != null) { asked = id; have = false } }
 
+    // On its side a phone has no room for the button under the text and over the keyboard.
+    val short = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 480
+    val end = @Composable {
+        Box(Modifier.padding(horizontal = 16.dp, vertical = 14.dp).navigationBarsPadding()) {
+            if (have) Btn(if (create?.step?.open == true) "Creating" else "Create", true, Modifier.fillMaxWidth(), 54.dp, on = title.isNotBlank() && project.isNotEmpty() && type.isNotEmpty() && create?.step?.open != true) {
+                focus.clearFocus(); create?.let { s.crew.remove(it.id) }; made = s.send(Wishes.create(title.trim(), body.trim(), type, project, who, priority, adding.read()))
+            } else Btn(if (drafting) "Drafting" else "Draft", true, Modifier.fillMaxWidth(), 50.dp, on = !drafting && (text.isNotBlank() || adding.here) && !adding.busy.value, act = ::draftIt)
+        }
+    }
     Column(Modifier.fillMaxSize().imePadding()) {
         Bar("New issue", close = true)
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
@@ -76,13 +85,9 @@ private val priorities = listOf("Highest", "High", "Medium", "Low", "Lowest")
                         PeopleChips(people, { text.contains("@${it.short}", true) }) { x -> val tag = "@${x.short.lowercase()}"; text = if (text.contains(tag, true)) text.replace(Regex(Regex.escape(tag) + "\\s?", RegexOption.IGNORE_CASE), "") else "$tag $text" } }
                 }
             }
-            Spacer(Modifier.height(16.dp))
+            if (short) end() else Spacer(Modifier.height(16.dp))
         }
-        Box(Modifier.padding(horizontal = 16.dp, vertical = 14.dp).navigationBarsPadding()) {
-            if (have) Btn(if (create?.step?.open == true) "Creating" else "Create", true, Modifier.fillMaxWidth(), 54.dp, on = title.isNotBlank() && project.isNotEmpty() && type.isNotEmpty() && create?.step?.open != true) {
-                focus.clearFocus(); create?.let { s.crew.remove(it.id) }; made = s.send(Wishes.create(title.trim(), body.trim(), type, project, who, priority, adding.read()))
-            } else Btn(if (drafting) "Drafting" else "Draft", true, Modifier.fillMaxWidth(), 50.dp, on = !drafting && (text.isNotBlank() || adding.here) && !adding.busy.value, act = ::draftIt)
-        }
+        if (!short) end()
     }
     val j = w.jira[project]
     when (pick) {

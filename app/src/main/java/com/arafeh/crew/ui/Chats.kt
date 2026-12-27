@@ -61,6 +61,7 @@ fun lastLine(c: Chat, w: World): String { val me = c.lastWho == Overlay.ME || c.
     LaunchedEffect(top, oldest, w.on) { if (top && w.on && oldest > 0 && asked != oldest) { asked = oldest; s.crew.open("message", id, oldest) } }
     Column(Modifier.fillMaxSize()) {
         ChatBar(name, p.takeIf { !group }, c, group, now)
+        FollowEnd(list, messages.lastOrNull()?.id, sent.lastOrNull()?.id)
         // Newest first and upside down: it opens at the end, and stays there when a message comes.
         val rows = remember(messages) { rowsOf(messages, s.times) }
         LazyColumn(Modifier.weight(1f), list, PaddingValues(top = 10.dp, bottom = 10.dp), reverseLayout = true, verticalArrangement = Arrangement.Top) {

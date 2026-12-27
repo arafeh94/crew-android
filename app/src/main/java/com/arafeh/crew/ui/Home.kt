@@ -62,7 +62,7 @@ import com.arafeh.crew.*
             Box(Modifier.width(20.dp), Alignment.Center) { if (c.state == "out") Sign(Icon.Clock, 22f, look.quiet) else Box(Modifier.size(12.dp).clip(CircleShape).background(if (c.state == "in") look.ok else look.warn)) }
             val since = if (c.since > 0) Times.span(now - c.since) else ""
             Column(Modifier.weight(1f).padding(start = 4.dp).then(if (c.state == "out") Modifier.tap(RoundedCornerShape(8.dp), "Choose the place", on = can, act = clockIn) else Modifier)) {
-                Say(when (c.state) { "in" -> listOf(place, since).filter { it.isNotEmpty() }.joinToString(", ").ifEmpty { "Clocked in" }; "break" -> "On break, $since".removeSuffix(", "); else -> "Not clocked in" }, 15.5f, weight = Semi, lines = 1)
+                Say(when (c.state) { "in" -> listOf(place, since).filter { it.isNotEmpty() }.joinToString(", ").ifEmpty { "Clocked in" }; "break" -> "On break, $since".removeSuffix(", "); else -> "Not clocked in" }, 15.5f, weight = Semi, lines = 2)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Say(when { moving -> "Sending"; me?.clockReady == false -> "Not ready on your PC"; c.state == "out" -> place.ifEmpty { "Choose a place" }; c.since == 0L -> ""; c.state == "in" -> "In since ${s.times.since(c.since, now)}"; else -> "Since ${s.times.since(c.since, now)}" }, 13f, look.quiet, lines = 1)
                     if (c.state == "out" && !moving && me?.clockReady != false) Sign(Icon.Down, 14f, look.quiet, modifier = Modifier.padding(start = 5.dp))
