@@ -49,7 +49,7 @@ fun lastLine(c: Chat, w: World): String { val me = c.lastWho == Overlay.ME || c.
 @Composable fun ChatScreen(id: String, personId: String) { val s = shell; val w = s.world; val c = w.chats[id]; val now = rememberNow(60_000); val adding = rememberAdding(); val other = c?.personIds?.firstOrNull { it != w.myId } ?: personId; val p = w.people[other]; val group = c?.group == true || (c?.personIds?.count { it != w.myId } ?: 0) > 1
     var text by rememberSaveable { mutableStateOf("") }; var smiles by rememberSaveable { mutableStateOf(false) }; val name = c?.name?.ifEmpty { null } ?: p?.name ?: "Chat"
     val messages = remember(w.messages, id) { if (id.isEmpty()) emptyList() else w.messages.values.filter { it.chatId == id }.sortedBy { it.at } }
-    val fetch = if (id.isEmpty()) null else rememberFetch("message", id, messages.isNotEmpty(), true)
+    val fetch = if (id.isEmpty()) null else rememberFetch("message", id, messages.isNotEmpty(), w.chats.values.sortedByDescending { it.at }.take(30).any { it.id == id })
     val about = if (id.isNotEmpty()) "chat|$id" else "person|$personId"
     val sent = w.of(about, Act.ChatSend).filter { r -> r.step.open || r.step.bad || r.step == Step.Done && now - r.endedAt < Request.SETTLE && messages.none { it.requestId == r.id } }.filter { r -> messages.none { it.requestId == r.id } }
     // The first message to somebody makes the chat.

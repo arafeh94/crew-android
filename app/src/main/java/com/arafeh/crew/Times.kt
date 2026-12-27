@@ -31,11 +31,11 @@ class Times(private val zone: ZoneId = ZoneId.systemDefault(), h24: Boolean = tr
     /** A due day and whether it is late: "Today", "2 days late". Null when it is more than a week away. */
     fun due(due: Long, now: Long): Pair<String, Boolean>? {
         if (due == 0L) return null
-        // A day comes as its midnight, in UTC or where the PC is: noon of it is the same day for both.
-        val d = Instant.ofEpochMilli(due + 12 * HOUR).atZone(ZoneOffset.UTC).toLocalDate(); val left = ChronoUnit.DAYS.between(day(now), d)
+        // A day is its midnight in UTC, whatever zone this is.
+        val d = Instant.ofEpochMilli(due).atZone(ZoneOffset.UTC).toLocalDate(); val left = ChronoUnit.DAYS.between(day(now), d)
         return when { left < -1 -> "${-left} days late" to true; left == -1L -> "1 day late" to true; left <= 7 -> day(d, day(now)) to false; else -> null }
     }
-    fun soon(due: Long, now: Long): Boolean = due != 0L && ChronoUnit.DAYS.between(day(now), Instant.ofEpochMilli(due + 12 * HOUR).atZone(ZoneOffset.UTC).toLocalDate()) <= 3
+    fun soon(due: Long, now: Long): Boolean = due != 0L && ChronoUnit.DAYS.between(day(now), Instant.ofEpochMilli(due).atZone(ZoneOffset.UTC).toLocalDate()) <= 3
 
     companion object {
         const val HOUR = 3_600_000L

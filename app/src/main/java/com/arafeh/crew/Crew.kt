@@ -45,6 +45,10 @@ data class World(
     /** People's marks count only while the PC is there; otherwise they are shown "as of" this time, which is null while they count. */
     val asOf: Long? get() = pc?.seenAt?.takeIf { reach == Reach.Off || reach == Reach.NoInternet || reach == Reach.Checking && System.currentTimeMillis() - it > 5 * 60_000 }
     val myId get() = me?.personId.orEmpty()
+    /** Everybody but those who are only somebody's name in a Teams chat. */
+    val team by lazy(LazyThreadSafetyMode.PUBLICATION) { people.values.filter { it.state.isNotEmpty() || !it.outside } }
+    /** Who can have an issue, or be named in one. */
+    val workers by lazy(LazyThreadSafetyMode.PUBLICATION) { people.values.filter { !it.outside } }
     fun of(about: String, vararg acts: Act) = requests.filter { it.about == about && it.act in acts }
     /** The last time this phone asked for a record that isn't always there. */
     fun opened(t: String, k: String) = requests.lastOrNull { it.act == Act.Open && it.about == "$t|$k" }
@@ -223,8 +227,6 @@ class Crew(internal val app: Context, makeLink: (Context, CloudListener) -> Link
     /** "dark", "light" or "phone". */
     val theme = MutableStateFlow(prefs.getString("theme", null) ?: "phone")
     fun theme(v: String) { theme.value = v; prefs.edit().putString("theme", v).apply() }
-    /** The last choice of Claude's mode here; Auto edits files. */
-    var mode: String get() = prefs.getString("mode", null) ?: "auto"; set(v) { prefs.edit().putString("mode", v).apply() }
 
     private fun item(id: String) = "r_$id"
     private fun newId() = UUID.randomUUID().toString().replace("-", "")

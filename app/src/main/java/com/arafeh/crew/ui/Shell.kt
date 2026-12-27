@@ -73,6 +73,8 @@ sealed interface Fetch { data object Loading : Fetch; data object Away : Fetch; 
 @Composable fun rememberFetch(t: String, k: String, here: Boolean, fresh: Boolean = false): Fetch {
     val s = shell; val w = s.world
     LaunchedEffect(t, k, w.on) { if (w.on && !(here && fresh)) s.crew.open(t, k) }
+    // What was asked for leaves the phone after a week, maybe while it is looked at.
+    var had by remember(t, k) { mutableStateOf(false) }; LaunchedEffect(here) { if (here) had = true else if (had) { had = false; s.crew.open(t, k) } }
     val last = w.opened(t, k)
     var waited by remember(last?.id) { mutableStateOf(false) }
     LaunchedEffect(last?.id, last?.step) { if (last?.step == Step.Done) { delay(20_000); waited = true } }

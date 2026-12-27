@@ -23,7 +23,7 @@ import com.arafeh.crew.*
 
 /** "claude-opus-5-6" as people say it. */
 fun modelName(m: String): String = Regex("(?:.*?)(opus|sonnet|haiku|fable)-(\\d+)(?:-(\\d{1,2}))?(?!\\d).*", RegexOption.IGNORE_CASE).matchEntire(m)?.destructured?.let { (n, a, b) -> n.lowercase().replaceFirstChar(Char::uppercase) + " $a" + if (b.isEmpty()) "" else ".$b" } ?: m
-private fun modeName(m: String) = when (m) { "read" -> "Read only"; "", "auto" -> "Auto"; else -> m.replaceFirstChar(Char::uppercase) }
+private fun modeName(m: String) = when (m) { "readonly" -> "Read only"; "", "auto" -> "Auto"; else -> m.replaceFirstChar(Char::uppercase) }
 
 @Composable fun TalksScreen() { val s = shell; val w = s.world; val find = rememberFind(); val now = rememberNow(); var part by rememberSaveable { mutableStateOf("") }; val q = find.value.orEmpty().trim()
     val names = remember(w.talks) { w.talks.values.sortedByDescending { it.updated }.map { it.project }.filter { it.isNotEmpty() }.distinct().take(12) }
@@ -62,7 +62,7 @@ private fun modeName(m: String) = when (m) { "read" -> "Read only"; "", "auto" -
 /** [id] is a thread, "" for a new one, or "+" and a project for a new one there. [begin] is written already. */
 @Composable fun TalkScreen(id: String, begin: String) { val s = shell; val w = s.world; val new = id.isEmpty() || id.startsWith("+"); val t = w.talks[id]; val adding = rememberAdding(); val now = rememberNow()
     var text by rememberSaveable { mutableStateOf(begin) }; var project by rememberSaveable { mutableStateOf(id.drop(1)) }; var sent by rememberSaveable { mutableStateOf<String?>(null) }
-    var mode by rememberSaveable(t?.mode) { mutableStateOf(t?.mode?.ifEmpty { null } ?: s.crew.mode) }; var model by rememberSaveable(t?.model) { mutableStateOf(t?.model.orEmpty()) }
+    var mode by rememberSaveable(t?.mode, w.me?.mode) { mutableStateOf(t?.mode?.ifEmpty { null } ?: w.me?.mode.orEmpty()) }; var model by rememberSaveable(t?.model, w.me?.model) { mutableStateOf(t?.model?.ifEmpty { null } ?: w.me?.model.orEmpty()) }
     var pick by rememberSaveable { mutableStateOf("") }; var undo by remember { mutableStateOf<Change?>(null) }
     val turns = remember(w.turns, id) { w.turns.values.filter { it.threadId == id }.sortedBy { it.n } }
     val fetch = if (new) null else rememberFetch("turn", id, turns.isNotEmpty(), turns.isNotEmpty() && (w.talks.values.sortedByDescending { it.updated }.take(30).any { it.id == id }))
@@ -91,11 +91,11 @@ private fun modeName(m: String) = when (m) { "read" -> "Read only"; "", "auto" -
                 else Missing(fetch!!, "turn", id) { Column(Modifier.padding(20.dp), Arrangement.spacedBy(24.dp)) { Bones(lines = listOf(.7f, .5f)); Bones(lines = listOf(1f, .9f, .95f, .4f)) } }
             }
         }
-        Composer(text, { text = it }, when { ask != null -> "Or write your own answer"; t?.state == "working" -> "Add to it while it works"; new -> "Ask Claude"; else -> "Ask Claude" }, mode, model, adding, t?.state == "working" && text.isBlank() && !adding.here,
+        Composer(text, { text = it }, when { ask != null -> if (ask.options.isEmpty()) "Write your answer" else "Or write your own answer"; t?.state == "working" -> "Add to it while it works"; new -> "Ask Claude"; else -> "Ask Claude" }, mode, w.me?.models?.find { it.id == model }?.name ?: model, adding, t?.state == "working" && text.isBlank() && !adding.here,
             (text.isNotBlank() || adding.here) && !adding.busy.value && (!new || project.isNotEmpty() && first?.step?.open != true), { pick = it }, { s.send(Wishes.stop(id)) }, ::send)
     }
-    if (pick == "mode") Sheet("Mode", { pick = "" }) { listOf("auto" to "Edits files and runs commands", "read" to "Answers questions, changes nothing").forEach { (m, sub) -> PickRow(modeName(m), m == mode, sub = sub, lead = { Sign(if (m == "read") Icon.Eye else Icon.Bolt, 21f, look.accentText) }) { mode = m; s.crew.mode = m; pick = "" } } }
-    if (pick == "model") Sheet("Model", { pick = "" }) { (listOf("") + w.talks.values.map { it.model }.filter { it.isNotEmpty() }.distinct().sorted()).forEach { m -> PickRow(if (m.isEmpty()) "Default" else modelName(m), m == model) { model = m; pick = "" } } }
+    if (pick == "mode") Sheet("Mode", { pick = "" }) { listOf("auto" to "Edits files and runs commands", "readonly" to "Answers questions, changes nothing").forEach { (m, sub) -> PickRow(modeName(m), m == mode, sub = sub, lead = { Sign(if (m == "readonly") Icon.Eye else Icon.Bolt, 21f, look.accentText) }) { mode = m; pick = "" } } }
+    if (pick == "model") Sheet("Model", { pick = "" }) { (w.me?.models.orEmpty().ifEmpty { listOf(Choice("", "Default")) }).let { all -> if (all.any { it.id == model }) all else listOf(Choice(model, model)) + all }.forEach { m -> PickRow(modelName(m.name).ifEmpty { "Default" }, m.id == model) { model = m.id; pick = "" } } }
     undo?.let { c -> Sure("Undo \"${c.title}\"?", null, "Undo", { undo = null }) { s.send(Wishes.undo(id, c)) } }
 }
 @Composable private fun Mine(text: String) = Box(Modifier.widthIn(max = 290.dp).clip(RoundedCornerShape(18.dp)).background(look.card2).padding(horizontal = 17.dp, vertical = 10.dp)) { Rich(text, size = 15.5f) }
@@ -107,17 +107,19 @@ private fun modeName(m: String) = when (m) { "read" -> "Read only"; "", "auto" -
             Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).tap(says = if (all) "Fewer steps" else "All steps") { all = !all }.padding(horizontal = 19.dp, vertical = 8.dp), Arrangement.spacedBy(9.dp), if (all) Alignment.Top else Alignment.CenterVertically) { Sign(Icon.Check, 16f, look.faint, modifier = Modifier.padding(top = if (all) 2.dp else 0.dp))
                 Column(Modifier.animateContentSize(), Arrangement.spacedBy(6.dp)) { if (all) x.steps.forEach { Say(it, 14f, look.quiet, height = 19f) } else Say(x.steps.first() + x.steps.drop(1).joinToString("") { ", " + it.replaceFirstChar(Char::lowercase) }, 14f, look.quiet, lines = 1) } }
         } else Spacer(Modifier.height(8.dp))
-        if (x.text.isNotBlank()) Rich(x.text, Modifier.padding(horizontal = 20.dp).padding(bottom = 6.dp), 15.5f, 23f)
+        // The question ends the text, too. It is shown once: as a card when there is something to choose or was chosen.
+        val ask = x.ask?.takeIf { it.options.isNotEmpty() || it.answer.isNotEmpty() }; val said = if (ask == null) x.text else x.text.trimEnd().removeSuffix(ask.text).trimEnd()
+        if (said.isNotBlank()) Rich(said, Modifier.padding(horizontal = 20.dp).padding(bottom = 6.dp), 15.5f, 23f)
         if (x.error.isNotEmpty()) Say(x.error, 14.5f, look.bad, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp), height = 21f)
-        x.changes.forEach { c -> key(c.id) { ChangeCard(c, { s.go(Route("diffs", x.id, c.id)) }) { undo(c) } } }
-        x.ask?.let { AskCard(it, x.threadId) }
+        x.changes.forEach { c -> key(c.id) { ChangeCard(c, if (c.list.isEmpty()) null else ({ s.go(Route("diffs", x.id, c.id)) })) { undo(c) } } }
+        ask?.let { AskCard(it, x.threadId) }
     }
 }
-@Composable private fun ChangeCard(c: Change, diff: () -> Unit, undo: () -> Unit) = Panel(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) { Row(Modifier.padding(start = 12.dp, end = 16.dp, top = 14.dp, bottom = 11.dp)) {
+@Composable private fun ChangeCard(c: Change, diff: (() -> Unit)?, undo: () -> Unit) = Panel(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) { Row(Modifier.padding(start = 12.dp, end = 16.dp, top = 14.dp, bottom = 11.dp)) {
     Sign(Icon.Branch, 18f, if (c.undone) look.faint else look.accentText, modifier = Modifier.padding(top = 3.dp))
     Column(Modifier.padding(start = 11.dp)) { Say(c.title, 15f, if (c.undone) look.quiet else look.text, Semi, 2)
-        Row(Modifier.padding(top = 2.dp, bottom = 7.dp), Arrangement.spacedBy(8.dp)) { Say(if (c.undone) "Undone" else if (c.files == 1) "1 file" else "${c.files} files", 13f, look.quiet); Counts(c.added, c.removed) }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Btn("Diff", tall = 40.dp, modifier = Modifier.widthIn(min = 78.dp), act = diff); if (!c.undone) Btn("Undo", tall = 40.dp, modifier = Modifier.widthIn(min = 84.dp), act = undo) } }
+        Row(Modifier.padding(top = 2.dp, bottom = 7.dp), Arrangement.spacedBy(8.dp)) { Say(if (c.undone) "Undone" else if (c.files == 1) "1 file" else if (c.files == 0) "Changed" else "${c.files} files", 13f, look.quiet); Counts(c.added, c.removed) }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { if (diff != null) Btn("Diff", tall = 40.dp, modifier = Modifier.widthIn(min = 78.dp), act = diff); if (!c.undone) Btn("Undo", tall = 40.dp, modifier = Modifier.widthIn(min = 84.dp), act = undo) } }
 } }
 @Composable fun Counts(added: Int, removed: Int, modifier: Modifier = Modifier) = Row(modifier, Arrangement.spacedBy(7.dp)) { if (added > 0) Say("+$added", 13f, look.ok, Semi); if (removed > 0) Say("\u2212$removed", 13f, look.bad, Semi) }
 

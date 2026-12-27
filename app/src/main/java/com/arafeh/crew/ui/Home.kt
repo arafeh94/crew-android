@@ -90,13 +90,13 @@ fun nextMeeting(w: World, times: Times, now: Long) = w.meetings.values.filter { 
     }
 }
 @Composable private fun TeamRow() { val s = shell; val w = s.world; if (w.people.isEmpty()) return
-    val off = w.asOf; val online = w.people.values.count { it.state == "in" }; val away = w.people.values.count { it.state == "break" }
-    val faces = remember(w.people, w.myId) { w.people.values.filter { it.id != w.myId }.sortedWith(compareBy({ order(it.state) }, { it.name })).take(3) }
+    val off = w.asOf; val online = w.team.count { it.state == "in" }; val away = w.team.count { it.state == "break" }
+    val faces = remember(w.people, w.myId) { w.team.filter { it.id != w.myId }.sortedWith(compareBy({ order(it.state) }, { it.name })).take(3) }
     Rule()
     Row(Modifier.fillMaxWidth().heightIn(min = 58.dp).tap(says = "Team") { s.go(Route("team")) }.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
         Row(horizontalArrangement = Arrangement.spacedBy((-6).dp)) { faces.forEach { Box(Modifier.clip(CircleShape).background(look.card).padding(2.dp)) { Face(it.name, it.id, 26.dp) } } }
         Spacer(Modifier.width(12.dp))
-        Say("$online online", 15f, if (off == null) look.ok else look.quiet, Semi, 1)
+        Say(if (w.team.all { it.state.isEmpty() }) "${w.team.size} people" else "$online online", 15f, if (off == null && online > 0) look.ok else look.quiet, Semi, 1)
         if (off != null) Say("as of ${s.times.since(off, System.currentTimeMillis())}", 15f, look.faint, lines = 1, modifier = Modifier.padding(start = 6.dp))
         else if (away > 0) Say("$away on break", 15f, look.warn, FontWeight.Medium, 1, Modifier.padding(start = 10.dp))
         Spacer(Modifier.weight(1f)); Sign(Icon.Next, 17f, look.faint)
@@ -177,7 +177,7 @@ private fun order(state: String) = when (state) { "in" -> 0; "break" -> 1; else 
         part("Issues", issues, { it.key }) { i -> Found(i.title, i.key, { KeyMark(i.typeKind) }) { s.go(Route("issue", i.key)) } }
         part("People", people, { it.id }) { p -> Found(p.name, if (w.asOf == null) stateName(p.state) else null, { Face(p.name, p.id, 30.dp) }) { if (p.canChat) s.go(chatWith(w, p)) } }
         part("Claude", talks, { it.id }) { t -> Found(t.title, t.project, { Sign(Icon.Claude, 19f, look.accentText) }) { s.go(Route("talk", t.id)) } }
-        part("Pull requests", pulls, { it.key }) { p -> Found(p.title, "#${p.number}, ${p.repo}", { Sign(Icon.Pull, 20f, look.quiet) }) { s.go(Route("pr", p.key)) } }
+        part("Pull requests", pulls, { it.key }) { p -> Found(p.title, "#${p.number}, ${p.repo.substringAfterLast('/')}", { Sign(Icon.Pull, 20f, look.quiet) }) { s.go(Route("pr", p.key)) } }
         if (issues.isEmpty() && talks.isEmpty() && pulls.isEmpty() && people.isEmpty()) item("none") { Nothing("Nothing found") }
     }
 }
@@ -189,11 +189,11 @@ private fun order(state: String) = when (state) { "in" -> 0; "break" -> 1; else 
 // ---------------- team ----------------
 
 @Composable fun TeamScreen() { val s = shell; val w = s.world; val find = rememberFind(); val now = rememberNow(); var part by rememberSaveable { mutableStateOf("all") }; val off = w.asOf
-    val all = remember(w.people, w.myId, find.value) { w.people.values.filter { it.name.contains(find.value.orEmpty().trim(), true) }.sortedWith(compareBy({ it.id != w.myId }, { it.name })) }
-    val groups = listOf("in" to "Online", "break" to "On break", "out" to "Offline")
+    val all = remember(w.people, w.myId, find.value) { w.team.filter { it.name.contains(find.value.orEmpty().trim(), true) }.sortedWith(compareBy({ it.id != w.myId }, { it.name })) }
+    val groups = listOf("in" to "Online", "break" to "On break", "out" to "Offline", "" to "Not known")
     Column(Modifier.fillMaxSize()) {
         SubHead("Team", find)
-        if (off == null && w.people.isNotEmpty()) Chips(listOf("all" to "All ${w.people.size}", "in" to "${w.people.values.count { it.state == "in" }} online", "break" to "${w.people.values.count { it.state == "break" }} break", "out" to "${w.people.values.count { it.state == "out" }} offline"), part, mapOf("in" to "in", "break" to "break", "out" to "out")) { part = it }
+        if (off == null && w.people.isNotEmpty()) Chips(listOf("all" to "All ${w.team.size}", "in" to "${w.team.count { it.state == "in" }} online", "break" to "${w.team.count { it.state == "break" }} break", "out" to "${w.team.count { it.state == "out" }} offline"), part, mapOf("in" to "in", "break" to "break", "out" to "out")) { part = it }
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 24.dp)) {
             if (!w.loaded || w.people.isEmpty() && w.arriving) item("bones") { Spacer(Modifier.height(8.dp)); BoneList(6, true, 60.dp) }
             else if (all.isEmpty()) item("none") { Nothing(if (find.value.isNullOrBlank()) "Nobody here yet" else "Nothing found", icon = Icon.User) }
@@ -214,6 +214,7 @@ private fun LazyListScope.group(name: String, list: List<Person>, off: Long?, no
 fun whereabouts(p: Person, times: Times, now: Long): String = when (p.state) {
     "in" -> listOf(p.place, if (p.since > 0) "since ${times.since(p.since, now)}" else "").filter { it.isNotEmpty() }.joinToString(", ").ifEmpty { "Online" }.replaceFirstChar(Char::uppercase)
     "break" -> if (p.since > 0) "For ${Times.span(now - p.since).replace(" min", if (now - p.since < 120_000) " minute" else " minutes")}" else "On break"
+    "" -> "No clock in Teams"
     else -> if (p.since > 0 && times.day(p.since) == times.day(now)) "Left at ${times.clock(p.since)}" else "Not in today"
 }
 @Composable private fun PersonRow(p: Person, off: Long?, now: Long) { val s = shell; val me = p.id == s.world.myId

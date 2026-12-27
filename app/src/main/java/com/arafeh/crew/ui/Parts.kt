@@ -146,9 +146,9 @@ fun style(size: Float, color: Color, weight: FontWeight = FontWeight.Normal, hei
 /** A face with its mark; without one while the PC isn't there to say. */
 @Composable fun Face(p: Person?, size: Dp, around: Color = look.page, marked: Boolean = true, name: String = p?.name ?: "?") = Box {
     Face(name, p?.id ?: name, size)
-    if (marked && p != null) Mark(p.state, (size.value * .3f).coerceIn(9f, 12f).dp, around, Modifier.align(Alignment.BottomEnd).offset(4.dp, 4.dp))
+    if (marked && p != null && p.state.isNotEmpty()) Mark(p.state, (size.value * .3f).coerceIn(9f, 12f).dp, around, Modifier.align(Alignment.BottomEnd).offset(4.dp, 4.dp))
 }
-fun stateName(state: String) = when (state) { "in" -> "Online"; "break" -> "On break"; else -> "Offline" }
+fun stateName(state: String) = when (state) { "in" -> "Online"; "break" -> "On break"; "" -> ""; else -> "Offline" }
 
 // ---------------- tops ----------------
 
@@ -208,7 +208,7 @@ fun stateName(state: String) = when (state) { "in" -> "Online"; "break" -> "On b
     BasicTextField(text, { set(it.take(20_000)) }, modifier.heightIn(min = 24.dp), textStyle = style(size, color, weight, height), singleLine = one, maxLines = if (one) 1 else most, cursorBrush = SolidColor(look.accentText),
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = go), keyboardActions = KeyboardActions.Default,
         visualTransformation = if (paint == null) androidx.compose.ui.text.input.VisualTransformation.None else androidx.compose.ui.text.input.VisualTransformation { androidx.compose.ui.text.input.TransformedText(paint(it.text), androidx.compose.ui.text.input.OffsetMapping.Identity) },
-        decorationBox = { inner -> Box(contentAlignment = Alignment.CenterStart) { if (text.isEmpty()) Say(hint, size, look.faint, lines = 1); inner() } })
+        decorationBox = { inner -> Box(contentAlignment = if (paint == null) Alignment.CenterStart else Alignment.TopStart) { if (text.isEmpty()) Say(hint, size, look.faint, lines = 1); inner() } })
 
 /** The bar for writing at the bottom of an issue or a chat. */
 @Composable fun WriteBar(text: String, set: (String) -> Unit, hint: String, ready: Boolean, before: (@Composable () -> Unit)? = null, inside: (@Composable () -> Unit)? = null, above: (@Composable ColumnScope.() -> Unit)? = null, send: () -> Unit) =

@@ -44,7 +44,7 @@ private fun refused(p: Pull) = p.reviews.any { it.state.replace('_', ' ').starts
     if (p == null) return Column(Modifier.fillMaxSize()) { Bar(key.substringAfterLast('#').let { "#$it" }); if (w.loaded) Nothing("It isn't here any more", icon = Icon.Pull) else Bones(Modifier.padding(20.dp)) }
     val can = p.merges.ifEmpty { listOf("merge", "squash", "rebase") }; val how = way.takeIf { it in can } ?: can[0]
     Column(Modifier.fillMaxSize()) {
-        Bar("#${p.number}", p.repo, listOf("Ask Claude" to { s.go(Route("talk", w.projects.values.find { it.name == p.repo.substringAfterLast('/') }?.let { "+" + it.id }.orEmpty(), "#${p.number} ${p.title}: ")) }, "Copy the branch" to { s.copy(p.from) }, "Get it again" to { s.crew.open("prText", key, force = true) }))
+        Bar("#${p.number}", p.repo.substringAfterLast('/'), listOf("Ask Claude" to { s.go(Route("talk", w.projects.values.find { it.name == p.repo.substringAfterLast('/') }?.let { "+" + it.id }.orEmpty(), "#${p.number} ${p.title}: ")) }, "Copy the branch" to { s.copy(p.from) }, "Get it again" to { s.crew.open("prText", key, force = true) }))
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = 20.dp)) {
             Say(p.title, 21f, weight = Bold, height = 28f, modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp)); Say("${p.from} into ${p.into}", 14f, look.quiet, modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 3.dp, bottom = 9.dp))
             Words(p)
@@ -58,12 +58,14 @@ private fun refused(p: Pull) = p.reviews.any { it.state.replace('_', ' ').starts
             if (failed != null) WaitLineBad(failed)
             Row(Modifier.padding(16.dp), Arrangement.spacedBy(8.dp)) {
                 val busy = merging != null
-                Btn(when { busy -> "Merging"; !w.on -> if (w.reach == Reach.Checking) "Looking for your PC" else offTitle(w); p.draft -> "Still a draft"; p.conflicts -> "It has conflicts"; else -> "Merge" }, true, Modifier.weight(1f), 54.dp, on = w.on && !busy && !p.draft && !p.conflicts) { sure = true }
+                Btn(when { busy -> "Merging"; !w.on -> if (w.reach == Reach.Checking) "Looking for your PC" else offTitle(w); p.draft -> "Still a draft"; p.conflicts -> "It has conflicts"; else -> "Merge" }, true, Modifier.weight(1f), 54.dp, on = w.on && !busy && !p.draft && !p.conflicts && p.head.isNotEmpty()) { sure = true }
                 Row(Modifier.width(124.dp).heightIn(min = 54.dp).tap(RoundedCornerShape(12.dp), "Change how it is merged", on = can.size > 1 && !busy) { ways = true }.background(look.card2).padding(start = 16.dp, end = 13.dp), verticalAlignment = Alignment.CenterVertically) { Say(wayName(how), 15f, weight = Semi, lines = 1, modifier = Modifier.weight(1f)); if (can.size > 1) Sign(Icon.Down, 17f, look.quiet) }
             } }
     }
     if (ways) Sheet("How to merge", { ways = false }) { can.forEach { v -> PickRow(wayName(v), v == how) { way = v; ways = false } } }
-    if (sure) Sure("Merge #${p.number} into ${p.into}?", if (p.checks == "failed") "Its checks failed." else if (p.checks == "running") "Its checks are still running." else if (!approved(p)) "Nobody approved it yet." else null, if (how == "merge") "Merge" else "${wayName(how)} and merge", { sure = false }) { s.send(Wishes.merge(p, how, p.head.ifEmpty { text?.head.orEmpty() })) }
+    // The commit that was on the screen when the question came: with a newer one the PC refuses.
+    val head = remember(sure) { p?.head.orEmpty() }
+    if (sure && p != null) Sure("Merge #${p.number} into ${p.into}?", if (p.checks == "failed") "Its checks failed." else if (p.checks == "running") "Its checks are still running." else if (!approved(p)) "Nobody approved it yet." else null, if (how == "merge") "Merge" else "${wayName(how)} and merge", { sure = false }) { s.send(Wishes.merge(p, how, head)) }
 }
 @Composable private fun WaitLineBad(r: Request) { val s = shell; Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 6.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) { Say(r.text.ifEmpty { "It wasn't merged" }, 13.5f, look.bad, modifier = Modifier.weight(1f)); TextBtn("OK") { s.crew.seen(r.id); s.crew.remove(r.id) } } }
 private fun wayName(w: String) = when (w) { "squash" -> "Squash"; "rebase" -> "Rebase"; "merge" -> "Merge"; else -> w.replaceFirstChar(Char::uppercase) }
@@ -80,7 +82,7 @@ private fun wayName(w: String) = when (w) { "squash" -> "Squash"; "rebase" -> "R
 
 /** The files of a pull request, or of one change of Claude's; [at] is where it begins, or the change. */
 @Composable fun DiffsScreen(of: String, at: String) { val s = shell; val w = s.world; val change = w.turns[of]?.changes?.find { it.id == at }
-    val files = w.pullTexts[of]?.files ?: change?.list?.ifEmpty { null } ?: change?.let { listOf(Changed(it.id, it.title, "", it.added, it.removed)) }.orEmpty(); var n by rememberSaveable { mutableIntStateOf(if (change == null) at.toIntOrNull() ?: 0 else 0) }; val f = files.getOrNull(n)
+    val files = w.pullTexts[of]?.files ?: change?.list?.ifEmpty { null } .orEmpty(); var n by rememberSaveable { mutableIntStateOf(if (change == null) at.toIntOrNull() ?: 0 else 0) }; val f = files.getOrNull(n)
     if (f == null) return Column(Modifier.fillMaxSize()) { Bar("Changes"); if (w.loaded) Nothing("It isn't here any more", icon = Icon.File) else Bones(Modifier.padding(20.dp)) }
     val diff by remember(f.ref) { s.crew.heavy("diff", f.ref) }.collectAsState(null); val d = (diff as? Diff)?.takeIf { it.ref == f.ref }; val fetch = rememberFetch("diff", f.ref, d != null)
     val lines = remember(d) { d?.hunks?.flatMap { h -> (if (h.head.isEmpty()) emptyList() else listOf(h.head to null)) + h.lines.map { "" to it } }.orEmpty() }

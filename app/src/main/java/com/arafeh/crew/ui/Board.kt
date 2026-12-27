@@ -75,18 +75,17 @@ private fun counts(list: List<Issue>): String { for ((kind, name) in listOf("blo
                 Say(i.title, 21f, weight = Bold, height = 28f, modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 12.dp))
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
                     Fact("Status", i.status, kindColor(i.statusKind), Modifier.weight(1f)) { move = true }
-                    Fact("Assignee", if (i.personId.isEmpty()) "Nobody" else w.people[i.personId]?.short ?: "Somebody", look.text, Modifier.weight(1f)) { assign = true }
+                    Fact("Assignee", if (i.personId.isEmpty()) "Nobody" else w.people[i.personId]?.short ?: "Somebody else", look.text, Modifier.weight(1f)) { assign = true }
                 }
                 changes.forEach { if (slow(it)) WaitLine(it, Modifier.padding(horizontal = 20.dp), named = true) }
                 Label("Description")
                 if (text == null) Missing(fetch, "issueText", key) { Bones(Modifier.padding(horizontal = 20.dp)) }
                 else {
-                    if (text.text.isBlank()) Say("No description", 15f, look.faint, modifier = Modifier.padding(horizontal = 20.dp)) else Rich(text.text, Modifier.padding(horizontal = 20.dp))
-                    PictureRow(text.pictures, Modifier.padding(top = 14.dp))
+                    if (text.text.isBlank() && text.pictures.isEmpty()) Say("No description", 15f, look.faint, modifier = Modifier.padding(horizontal = 20.dp)) else Placed(text.text, text.pictures, 20.dp)
                 }
                 Label("Comments", if (comments.isEmpty()) null else "${comments.size}")
                 if (comments.isEmpty() && sent.isEmpty()) { if (text == null && fetch is Fetch.Loading) Bones(Modifier.padding(horizontal = 20.dp), listOf(.4f, .8f)) else Say("No comments", 15f, look.faint, modifier = Modifier.padding(horizontal = 20.dp)) }
-                comments.forEach { c -> key(c.id) { CommentRow(c.who.ifEmpty { w.people[c.personId]?.name.orEmpty() }, c.personId, s.times.list(c.at, now), c.text) { PictureRow(c.pictures, Modifier.padding(top = 8.dp), 0.dp) } } }
+                comments.forEach { c -> key(c.id) { CommentRow(c.who.ifEmpty { w.people[c.personId]?.name.orEmpty() }, c.personId, s.times.list(c.at, now), c.text, c.pictures) {} } }
                 sent.forEach { r -> key(r.id) { CommentRow(w.me?.name.orEmpty(), w.myId, "", r.arg("text")) { if (slow(r)) WaitLine(r) } } }
             }
         }
@@ -99,9 +98,9 @@ private fun counts(list: List<Issue>): String { for ((kind, name) in listOf("blo
 @Composable private fun Fact(name: String, value: String, color: Color, modifier: Modifier, act: () -> Unit) = Row(modifier.heightIn(min = 62.dp).tap(androidx.compose.foundation.shape.RoundedCornerShape(14.dp), "Change", act = act).background(look.card).padding(start = 16.dp, end = 13.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
     Column(Modifier.weight(1f)) { Say(name, 12.5f, look.quiet); Say(value, 16f, color, Semi, 1) }; Sign(Icon.Down, 18f, look.quiet)
 }
-@Composable private fun CommentRow(who: String, id: String, at: String, text: String, under: @Composable () -> Unit) = Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 14.dp)) {
+@Composable private fun CommentRow(who: String, id: String, at: String, text: String, pictures: List<Pic> = emptyList(), under: @Composable () -> Unit) = Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 14.dp)) {
     Face(who, id.ifEmpty { who }, 28.dp)
-    Column(Modifier.padding(start = 10.dp)) { Row(Modifier.heightIn(min = 24.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) { Say(who.substringBefore(' '), 14.5f, weight = Semi, lines = 1); Say(at, 12.5f, look.faint) }; Rich(text, height = 21f); under() }
+    Column(Modifier.padding(start = 10.dp)) { Row(Modifier.heightIn(min = 24.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) { Say(who.substringBefore(' '), 14.5f, weight = Semi, lines = 1); Say(at, 12.5f, look.faint) }; Placed(text, pictures, 0.dp, 21f); under() }
 }
 
 @Composable private fun MoveSheet(i: Issue, text: IssueText?, fetch: Fetch, close: () -> Unit) { val s = shell
@@ -115,10 +114,14 @@ private fun counts(list: List<Issue>): String { for ((kind, name) in listOf("blo
     }
 }
 @Composable fun AssignSheet(key: String, close: () -> Unit) { val s = shell; val now = s.world.issues[key]?.personId
-    PeopleSheet("Assign $key", now, "Nobody", s.world.people.values.toList(), close) { p -> if (p?.id.orEmpty() != now) s.send(Wishes.assign(key, p)); close() }
+    PeopleSheet("Assign $key", now, "Nobody", s.world.workers, close) { p -> if (p?.id.orEmpty() != now) s.send(Wishes.assign(key, p)); close() }
+}
+/** Words with their pictures where the issue has them. */
+@Composable private fun Placed(text: String, pictures: List<Pic>, side: androidx.compose.ui.unit.Dp, height: Float = 22f) { val parts = remember(text, pictures) { placed(text, pictures) }
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { parts.forEach { (words, pics) -> if (words.isNotBlank()) Rich(words, Modifier.padding(horizontal = side), height = height); PictureRow(pics, side = side) } }
 }
 /** People to finish an "@" with. */
 @Composable fun ColumnScope.Mentions(text: String, set: (String) -> Unit) { val w = shell.world; val at = Regex("(^|\\s)@([\\p{L}]{0,20})$").find(text) ?: return; val q = at.groupValues[2]
-    val people = w.people.values.filter { it.id != w.myId && it.name.startsWith(q, true) && !it.short.equals(q, true) }.sortedBy { it.name }.take(12); if (people.isEmpty()) return
+    val people = w.workers.filter { it.id != w.myId && it.name.startsWith(q, true) && !it.short.equals(q, true) }.sortedBy { it.name }.take(12); if (people.isEmpty()) return
     PeopleChips(people, null, Modifier.padding(top = 8.dp)) { set(text.dropLast(q.length) + it.short + " ") }
 }

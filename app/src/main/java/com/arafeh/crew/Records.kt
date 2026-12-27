@@ -24,10 +24,15 @@ class Envelope(val t: String, val k: String, val d: JSONObject) {
 
 data class Pc(val id: String, val name: String, val version: String, val since: Long, val seenAt: Long, val on: Boolean)
 data class Clock(val state: String, val since: Long, val place: String)
-data class Me(val personId: String, val name: String, val email: String, val places: List<String>, val place: String, val clock: Clock, val clockReady: Boolean)
+data class Me(val personId: String, val name: String, val email: String, val places: List<String>, val place: String, val clock: Clock, val clockReady: Boolean,
+    /** What Claude can be asked with, and what a new chat uses when the phone names nothing. */
+    val models: List<Choice> = emptyList(), val model: String = "", val mode: String = "")
+/** [state] is "" when the PC doesn't know it. */
 data class Person(val id: String, val name: String, val state: String, val since: Long, val place: String, val canChat: Boolean) {
     /** The first name, as the lists show people. */
     val short get() = name.substringBefore(' ')
+    /** Somebody who is only in Teams: no issue can be theirs. */
+    val outside get() = id.startsWith("teams:")
 }
 data class Choice(val id: String, val name: String)
 data class Jira(val key: String, val name: String, val types: List<Choice>)
@@ -55,7 +60,7 @@ data class Review(val who: String, val state: String)
 data class Pull(val key: String, val repo: String, val number: Int, val title: String, val from: String, val into: String, val personId: String, val who: String,
     val draft: Boolean, val state: String, val checks: String, val conflicts: Boolean, val reviews: List<Review>, val added: Int, val removed: Int, val updated: Long,
     val forMe: Boolean, val mine: Boolean, val merges: List<String>, val head: String)
-data class PullText(val key: String, val summary: String, val files: List<Changed>, val head: String)
+data class PullText(val key: String, val summary: String, val files: List<Changed>)
 data class Line(val kind: Char, val old: Int, val new: Int, val text: String)
 data class Hunk(val head: String, val lines: List<Line>)
 data class Diff(val ref: String, val name: String, val hunks: List<Hunk>, val cut: Boolean)
@@ -72,8 +77,9 @@ fun Envelope.record(): Any? = try { read(t, k, d) } catch (_: RuntimeException) 
 private fun read(t: String, k: String, d: JSONObject): Any? = when (t) {
     "pc" -> Pc(k, d.str("name", 100), d.str("version", 40), d.time("since"), d.time("seenAt"), d.optBoolean("on", true))
     "me" -> Me(d.str("personId"), d.str("name", 100), d.str("email", 200), d.strings("places", 20, 100), d.str("place", 100),
-        d.optJSONObject("clock").let { Clock(it.str("state", 10).ifEmpty { "out" }, it.time("since"), it.str("place", 100)) }, d.optBoolean("clockReady", true))
-    "person" -> Person(k, d.str("name", 100).ifEmpty { "?" }, d.str("state", 10).takeIf { it == "in" || it == "break" } ?: "out", d.time("since"), d.str("place", 100), d.optBoolean("canChat"))
+        d.optJSONObject("clock").let { Clock(it.str("state", 10).ifEmpty { "out" }, it.time("since"), it.str("place", 100)) }, d.optBoolean("clockReady", true),
+        d.objects("models", 100).map { Choice(it.str("id"), it.str("name", 100)) }.filter { it.id.isNotEmpty() }, d.str("model"), d.str("mode", 40))
+    "person" -> Person(k, d.str("name", 100).ifEmpty { "?" }, d.str("state", 10).takeIf { it == "in" || it == "break" || it.isEmpty() } ?: "out", d.time("since"), d.str("place", 100), d.optBoolean("canChat"))
     "jira" -> Jira(k, d.str("name", 100).ifEmpty { k }, d.objects("types", 50).map { Choice(it.str("id"), it.str("name", 60)) }.filter { it.name.isNotEmpty() })
     "card" -> Card(k, d.str("title", 300), d.str("why", 600), d.str("issueKey", 60), d.str("personId"), d.str("reply", 8000))
     "activity" -> Activity(k, d.str("issueKey", 60), d.str("title", 300), d.str("personId"), d.str("who", 100), d.str("text", 600), d.time("at"))
@@ -86,14 +92,14 @@ private fun read(t: String, k: String, d: JSONObject): Any? = when (t) {
     "project" -> Project(k, d.str("name", 100).ifEmpty { k }, d.str("branch", 200), d.str("state", 10), d.time("since"), d.str("error", 600), d.optBoolean("canRun", true))
     "output" -> Output(k, d.strings("lines", 400, 4000, keepEmpty = true), d.time("at"))
     "thread" -> Talk(k, d.str("projectId"), d.str("project", 100), d.str("branch", 200), d.str("title", 300).ifEmpty { "Chat" }, d.str("state", 10), d.str("status", 300),
-        d.time("since"), d.time("updated"), d.str("mode", 40), d.str("model", 80))
+        d.time("since"), d.time("updated"), d.str("mode", 40), d.str("model"))
     "turn" -> Turn(k, d.str("threadId").ifEmpty { k.substringBeforeLast('/') }, if (d.has("n")) d.optInt("n") else k.substringAfterLast('/').toIntOrNull() ?: 0, d.str("by", 10) == "me", d.str("text", LONG),
         d.time("at"), d.steps(), d.optInt("seconds"), d.objects("changes", 100).map(::change).filter { it.id.isNotEmpty() }, d.optJSONObject("ask")?.let(::question), d.optBoolean("done", true), d.str("error", 1000))
     "pr" -> Pull(k, d.str("repo", 200).ifEmpty { k.substringBeforeLast('#') }, if (d.has("number")) d.optInt("number") else k.substringAfterLast('#').toIntOrNull() ?: 0, d.str("title", 400), d.str("from", 200), d.str("into", 200),
         d.str("personId"), d.str("who", 100), d.optBoolean("draft"), d.str("state", 10), d.str("checks", 10), d.optBoolean("conflicts"),
         d.objects("reviews", 30).map { Review(it.str("who", 100), it.str("state", 40).lowercase()) }, d.optInt("added"), d.optInt("removed"), d.time("updated"), d.optBoolean("forMe"), d.optBoolean("mine"),
         d.strings("merges", 5, 20), d.str("head", 100))
-    "prText" -> PullText(k, d.str("summary", LONG), d.objects("files", 500).map(::changed).filter { it.ref.isNotEmpty() }, d.str("head", 100))
+    "prText" -> PullText(k, d.str("summary", LONG), d.objects("files", 500).map(::changed).filter { it.ref.isNotEmpty() })
     "diff" -> Diff(k, d.str("name", 400), d.objects("hunks", 500).map { h -> Hunk(h.str("head", 400), h.optJSONArray("lines").list(5000) { a, i -> a.optJSONArray(i)?.let(::line) }) }, d.optBoolean("cut"))
     "chat" -> Chat(k, d.str("name", 200), d.optBoolean("group"), d.strings("personIds", 200, 200), d.str("last", 500), d.str("lastWho", 200), d.time("at"), d.opt("unread").let { it == true || it is Number && it.toInt() > 0 })
     "message" -> Message(k, d.str("chatId").ifEmpty { k.substringBeforeLast('/') }, d.str("personId"), d.str("who", 100), d.optBoolean("mine"), d.time("at"), d.str("text", LONG),
@@ -132,3 +138,17 @@ private fun JSONObject.day(name: String): Long = (opt(name) as? String)?.let { s
 private fun JSONObject.strings(name: String, most: Int, max: Int, keepEmpty: Boolean = false) = optJSONArray(name).list(most) { a, i -> (if (a.isNull(i)) "" else a.optString(i).take(max)).takeIf { keepEmpty || it.isNotEmpty() } }
 private fun JSONObject.objects(name: String, most: Int) = optJSONArray(name).list(most) { a, i -> a.optJSONObject(i) }
 private fun <T : Any> JSONArray?.list(most: Int, read: (JSONArray, Int) -> T?): List<T> = if (this == null) emptyList() else (0 until minOf(length(), most)).mapNotNull { read(this, it) }
+
+private val image = Regex("\\[image(?::\\s*([^\\]\\n]+))?]")
+/** The text with its pictures where they belong: each part is words or pictures. What has no place comes last; a mark without its picture is left out. */
+fun placed(text: String, pictures: List<Pic>): List<Pair<String, List<Pic>>> {
+    val left = pictures.toMutableList(); val named = image.findAll(text).map { it.groupValues[1].trim().lowercase() }.filter { it.isNotEmpty() }.toSet()
+    val out = ArrayList<Pair<String, List<Pic>>>(); var from = 0
+    fun put(words: String, pics: List<Pic>) { val last = out.lastOrNull(); if (words.isBlank() && last != null) out[out.lastIndex] = last.first to last.second + pics else out += words.trim('\n') to pics }
+    for (m in image.findAll(text)) {
+        val name = m.groupValues[1].trim(); val p = left.find { if (name.isEmpty()) it.name.lowercase() !in named else it.name.equals(name, true) }
+        if (p != null) left.remove(p)
+        put(text.substring(from, m.range.first), listOfNotNull(p)); from = m.range.last + 1
+    }
+    put(text.substring(from), left); return out.filter { it.first.isNotBlank() || it.second.isNotEmpty() }
+}

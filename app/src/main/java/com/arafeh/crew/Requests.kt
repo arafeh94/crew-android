@@ -76,7 +76,8 @@ object Wishes {
     fun comment(key: String, text: String) = Wish(Act.IssueComment, "Comment on $key", "issue|$key", args("key" to key, "text" to text))
     fun move(key: String, m: Move) = Wish(Act.IssueMove, "Move $key to ${m.to.ifEmpty { m.name }}", "issue|$key", args("key" to key, "move" to m.id), args("status" to m.to.ifEmpty { m.name }, "kind" to m.kind))
     fun assign(key: String, p: Person?) = Wish(Act.IssueAssign, if (p == null) "Unassign $key" else "Assign $key to ${p.short}", "issue|$key", args("key" to key, "personId" to p?.id))
-    fun draft(text: String, picture: String?) = Wish(Act.IssueDraft, "Draft an issue", "", args("text" to text, "picture" to picture))
+    /** Words only: the picture goes with the issue itself. */
+    fun draft(text: String) = Wish(Act.IssueDraft, "Draft an issue", "", args("text" to text))
     fun create(title: String, text: String, type: String, project: String, personId: String, priority: String, picture: String?) =
         Wish(Act.IssueCreate, "Create \"$title\"", "", args("title" to title, "text" to text, "type" to type, "project" to project, "personId" to personId, "priority" to priority, "picture" to picture))
     fun ask(threadId: String?, projectId: String, text: String, mode: String, model: String, picture: String?) =

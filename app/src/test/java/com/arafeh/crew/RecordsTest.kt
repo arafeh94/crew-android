@@ -42,4 +42,10 @@ class RecordsTest {
     @Test fun days_come_as_a_time_or_as_a_date() {
         val a = (read("issue", "A-1", """{"due":"2026-12-30"}""") as Issue).due; assertEquals(a, (read("issue", "A-1", """{"due":$a}""") as Issue).due); assertTrue(a > 0)
     }
+    @Test fun what_the_pc_says_about_claude() { val m = read("me", "me", """{"models":[{"id":"claude:claude-opus-5-6","name":"claude-opus-5-6 · claude"},{}],"model":"claude:claude-opus-5-6","mode":"readonly"}""") as Me; assertEquals(1, m.models.size); assertEquals("readonly", m.mode) }
+    @Test fun people_the_pc_knows_little_about() {
+        val w = World(people = listOf("a" to "in", "b" to null, "teams:c" to null, "teams:d" to "break").associate { (id, s) -> id to (read("person", id, if (s == null) "{}" else """{"state":"$s"}""") as Person) })
+        assertEquals(listOf("a", "b", "teams:d"), w.team.map { it.id }); assertEquals(listOf("a", "b"), w.workers.map { it.id }); assertEquals("", w.people["b"]!!.state)
+    }
+    @Test fun the_head_of_a_pull_request_goes_back_with_the_merge() { val p = read("pr", "me/shop#4", """{"head":"abc"}""") as Pull; assertEquals("abc", Wishes.merge(p, "squash", p.head).args.getString("head")); assertEquals("me/shop#4", Wishes.merge(p, "squash", p.head).args.getString("key")) }
 }
