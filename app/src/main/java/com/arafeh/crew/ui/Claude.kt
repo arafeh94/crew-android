@@ -85,7 +85,7 @@ const val ABOUT = "\u001e"
     Column(Modifier.fillMaxSize()) {
         Bar(t?.title ?: if (new) "New chat" else "Chat", t?.let { listOf(it.project, it.branch).filter { x -> x.isNotEmpty() }.joinToString(", ") } ?: if (new) w.projects[project]?.name else null,
             if (new) emptyList() else listOf("New chat here" to { s.go(Route("talk", "+" + t?.projectId.orEmpty())) }, "Copy the last answer" to { s.copy(turns.lastOrNull { !it.mine }?.text.orEmpty()) }))
-        val list = rememberLazyListState(); FollowEnd(list, turns.lastOrNull()?.id, (mine + answering).lastOrNull()?.id)
+        val list = rememberLazyListState(); FollowEnd(list, turns.lastOrNull()?.id, (mine.lastOrNull() ?: w.of("thread|$id", Act.AskAnswer).lastOrNull())?.id)
         // Upside down, so the newest part stays in place while it grows; one that is shorter than the screen still begins at the top.
         LazyColumn(Modifier.weight(1f), list, PaddingValues(top = 12.dp, bottom = 12.dp), reverseLayout = true, verticalArrangement = Arrangement.Top) {
             items(stopping + answering, { "wait " + it.id }) { WaitLine(it, Modifier.padding(horizontal = 20.dp), named = true) }

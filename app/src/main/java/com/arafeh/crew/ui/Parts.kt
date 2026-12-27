@@ -102,7 +102,7 @@ fun style(size: Float, color: Color, weight: FontWeight = FontWeight.Normal, hei
 /** A list that is upside down: what is sent here comes into sight, and what arrives does when the end was in sight. */
 @Composable fun FollowEnd(list: androidx.compose.foundation.lazy.LazyListState, newest: String?, sent: String?) {
     androidx.compose.runtime.LaunchedEffect(sent) { if (sent != null) list.scrollToItem(0) }
-    androidx.compose.runtime.LaunchedEffect(newest) { if (list.firstVisibleItemIndex <= 2) list.scrollToItem(0) }
+    androidx.compose.runtime.LaunchedEffect(newest) { if (list.firstVisibleItemIndex <= 3) list.scrollToItem(0) /* what was sent, its answer and "Working" can come at once */ }
 }
 
 /** A coloured word: a status. */
