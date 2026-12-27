@@ -1,0 +1,41 @@
+# The main flow, with the made-up PC of the debug build. How to run it: docs/testing.md
+install app/build/outputs/apk/debug/app-debug.apk
+clear com.arafeh.crew
+shell am start -n com.arafeh.crew/.MainActivity --es link fake --es pc on
+tap 'Sign in with My Apps'
+
+# Tabs: each has its content (counts are part of a tab's name: "Inbox, 5 new")
+see '~Inbox, ' @20
+tap desc=Board
+see ~SHOP-
+tap ~Chat,
+see 'New chat'
+tap desc=More
+see 'Pull requests'
+
+# A long chat: scroll up, and one tap brings the newest back
+tap desc=Claude
+tap 'A long chat about totals'
+see 'Ask Claude'
+swipe down
+swipe down
+see 'Go to the newest message'
+tap 'Go to the newest message'
+gone 'Go to the newest message'
+
+# Ask something: the message is there at once, then an answer comes
+type 'Ask Claude' 'What about gift cards?'
+tap desc=Send
+see 'What about gift cards?'
+see 'Add to it while it works' @15
+hide
+
+# The answer is done: open a file from it, come back to the same place, and leave the chat
+see 'The tests pass.' @20
+tap 'Open settings.py #1'
+see ~settings.py
+gone 'Ask Claude'
+back
+see 'The tests pass.'
+back
+see 'New chat with Claude'
