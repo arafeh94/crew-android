@@ -30,8 +30,10 @@ interface Link {
     fun openStore(): Intent?
 }
 
-class CloudLink(context: Context, listener: CloudListener) : Link {
-    private val cloud = Cloud(context, listener, log = { Log.w("Crew", "My Apps: ${it.message}") })
+/** [door] is only for the joint test of a debug build; null: My Apps on this phone. */
+open class CloudLink(context: Context, listener: CloudListener, door: Cloud.Door? = null) : Link {
+    private val log = { e: Throwable -> Log.w("Crew", "My Apps: ${e.message}"); Unit }
+    protected val cloud = if (door == null) Cloud(context, listener, log = log) else Cloud(context, listener, door = door, log = log)
     override val signedIn get() = cloud.isSignedIn
     override val name get() = cloud.accountName
     override val email get() = cloud.accountEmail

@@ -182,11 +182,11 @@ class Crew(internal val app: Context, makeLink: (Context, CloudListener) -> Link
     fun again(r: Request): String? = send(Wish(r.act, r.label, r.about, r.args, r.show))?.also { remove(r.id) }
 
     /** Asks for a record that isn't always there, unless that is already on its way or was just done. */
-    fun open(t: String, k: String, before: Long = 0, force: Boolean = false) {
+    fun open(t: String, k: String, before: Long = 0, force: Boolean = false, line: Int = 0, have: Long = 0) {
         val w = out.value; if (!w.on || k.isEmpty()) return
         val last = w.opened(t, k)
         if (last != null && (last.step.open || !force && before == 0L && System.currentTimeMillis() - last.endedAt < 5_000)) return
-        send(Wishes.open(t, k, before))
+        send(Wishes.open(t, k, before, line, have))
     }
 
     // ---------------- records that are read one by one ----------------

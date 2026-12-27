@@ -60,9 +60,13 @@ private fun modeName(m: String) = when (m) { "readonly" -> "Read only"; "", "aut
 // ---------------- one chat ----------------
 
 /** [id] is a thread, "" for a new one, or "+" and a project for a new one there. [begin] is written already. */
-@Composable fun TalkScreen(id: String, begin: String) { val s = shell; val w = s.world; val new = id.isEmpty() || id.startsWith("+"); val t = w.talks[id]; val adding = rememberAdding(); val now = rememberNow()
+@Composable fun TalkScreen(id: String, begin: String) = TalkScreen(id, begin.substringBefore(ABOUT), begin.substringAfter(ABOUT, ""))
+/** Stands between what is written already and the file it is about. */
+const val ABOUT = "\u001e"
+@Composable private fun TalkScreen(id: String, begin: String, file: String) { val s = shell; val w = s.world; val new = id.isEmpty() || id.startsWith("+"); val t = w.talks[id]; val adding = rememberAdding(); val now = rememberNow()
     var text by rememberSaveable { mutableStateOf(begin) }; var project by rememberSaveable { mutableStateOf(id.drop(1)) }; var sent by rememberSaveable { mutableStateOf<String?>(null) }
     var mode by rememberSaveable(t?.mode, w.me?.mode) { mutableStateOf(t?.mode?.ifEmpty { null } ?: w.me?.mode.orEmpty()) }; var model by rememberSaveable(t?.model, w.me?.model) { mutableStateOf(t?.model?.ifEmpty { null } ?: w.me?.model.orEmpty()) }
+    var about by rememberSaveable { mutableStateOf(file) }; val aboutName = if (about.isEmpty()) "" else w.turns.values.firstNotNullOfOrNull { x -> x.files.find { it.ref == about } }?.name.orEmpty()
     var pick by rememberSaveable { mutableStateOf("") }; var undo by remember { mutableStateOf<Change?>(null) }
     val turns = remember(w.turns, id) { w.turns.values.filter { it.threadId == id }.sortedBy { it.n } }
     val fetch = if (new) null else rememberFetch("turn", id, turns.isNotEmpty(), turns.isNotEmpty() && (w.talks.values.sortedByDescending { it.updated }.take(30).any { it.id == id }))
@@ -76,12 +80,12 @@ private fun modeName(m: String) = when (m) { "readonly" -> "Read only"; "", "aut
     val stopping = w.of("thread|$id", Act.AskStop, Act.AskUndo).filter { it.step.bad || it.step.open && slow(it) }
     fun send() { val said = text.trim(); val picture = adding.read(); if (said.isEmpty() && picture == null) return
         if (ask != null && picture == null) { if (s.send(Wishes.answer(id, ask.id, null, said)) != null) text = "" }
-        else s.send(Wishes.ask(id.takeIf { !new }, if (new) project else t?.projectId.orEmpty(), said, mode, model, picture))?.let { if (new) sent = it; text = ""; adding.clear() }
+        else s.send(Wishes.ask(id.takeIf { !new }, if (new) project else t?.projectId.orEmpty(), said, mode, model, picture, about.ifEmpty { null }))?.let { if (new) sent = it; text = ""; about = ""; adding.clear() }
     }
     Column(Modifier.fillMaxSize()) {
         Bar(t?.title ?: if (new) "New chat" else "Chat", t?.let { listOf(it.project, it.branch).filter { x -> x.isNotEmpty() }.joinToString(", ") } ?: if (new) w.projects[project]?.name else null,
             if (new) emptyList() else listOf("New chat here" to { s.go(Route("talk", "+" + t?.projectId.orEmpty())) }, "Copy the last answer" to { s.copy(turns.lastOrNull { !it.mine }?.text.orEmpty()) }))
-        val list = rememberLazyListState(); FollowEnd(list, turns.lastOrNull()?.id, (mine + answering).lastOrNull()?.id)
+        val list = rememberLazyListState(); FollowEnd(list, turns.lastOrNull()?.id, (mine.lastOrNull() ?: w.of("thread|$id", Act.AskAnswer).lastOrNull())?.id)
         // Upside down, so the newest part stays in place while it grows; one that is shorter than the screen still begins at the top.
         LazyColumn(Modifier.weight(1f), list, PaddingValues(top = 12.dp, bottom = 12.dp), reverseLayout = true, verticalArrangement = Arrangement.Top) {
             items(stopping + answering, { "wait " + it.id }) { WaitLine(it, Modifier.padding(horizontal = 20.dp), named = true) }
@@ -93,7 +97,7 @@ private fun modeName(m: String) = when (m) { "readonly" -> "Read only"; "", "aut
                 else Missing(fetch!!, "turn", id) { Column(Modifier.padding(20.dp), Arrangement.spacedBy(24.dp)) { Bones(lines = listOf(.7f, .5f)); Bones(lines = listOf(1f, .9f, .95f, .4f)) } }
             }
         }
-        Composer(text, { text = it }, when { ask != null -> if (ask.options.isEmpty()) "Write your answer" else "Or write your own answer"; t?.state == "working" -> "Add to it while it works"; new -> "Ask Claude"; else -> "Ask Claude" }, mode, w.me?.models?.find { it.id == model }?.name ?: model, adding, permission || t?.state == "working" && text.isBlank() && !adding.here,
+        Composer(text, { text = it }, when { ask != null -> if (ask.options.isEmpty()) "Write your answer" else "Or write your own answer"; t?.state == "working" -> "Add to it while it works"; new -> "Ask Claude"; else -> "Ask Claude" }, aboutName, { about = "" }, mode, w.me?.models?.find { it.id == model }?.name ?: model, adding, permission || t?.state == "working" && text.isBlank() && !adding.here,
             !permission && (text.isNotBlank() || adding.here) && !adding.busy.value && (!new || project.isNotEmpty() && first?.step?.open != true), { pick = it }, { s.send(Wishes.stop(id)) }, ::send)
     }
     if (pick == "mode") Sheet("Mode", { pick = "" }) { listOf("auto" to "Edits files and runs commands", "readonly" to "Answers questions, changes nothing").forEach { (m, sub) -> PickRow(modeName(m), m == mode, sub = sub, lead = { Sign(if (m == "readonly") Icon.Eye else Icon.Bolt, 21f, look.accentText) }) { mode = m; pick = "" } } }
@@ -111,8 +115,9 @@ private fun modeName(m: String) = when (m) { "readonly" -> "Read only"; "", "aut
         } else Spacer(Modifier.height(8.dp))
         // The question ends the text, too. It is shown once: as a card when there is something to choose or was chosen.
         val ask = x.ask?.takeIf { it.options.isNotEmpty() || it.answer.isNotEmpty() }; val said = if (ask == null) x.text else x.text.trimEnd().removeSuffix(ask.text).trimEnd()
-        if (said.isNotBlank()) Rich(said, Modifier.padding(horizontal = 20.dp).padding(bottom = 6.dp), 15.5f, 23f)
+        if (said.isNotBlank()) Rich(if (live) Markdown.closeOpen(said) else said, Modifier.padding(horizontal = 20.dp).padding(bottom = 6.dp), 15.5f, 23f, files = x.names) { f -> s.go(Route("file", f.ref, "link|${x.id}|${f.line}")) }
         if (x.error.isNotEmpty()) Say(x.error, 14.5f, look.bad, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp), height = 21f)
+        FileCards(x)
         x.changes.forEach { c -> key(c.id) { ChangeCard(c, if (c.list.isEmpty()) null else ({ s.go(Route("diffs", x.id, c.id)) })) { undo(c) } } }
         ask?.let { AskCard(it, x.threadId) }
     }
@@ -145,10 +150,11 @@ private val of = Regex("(\\d+)\\s*(?:of|/)\\s*(\\d+)")
         }
     } }
 }
-@Composable private fun Composer(text: String, set: (String) -> Unit, hint: String, mode: String, model: String, adding: Adding, stop: Boolean, ready: Boolean, pick: (String) -> Unit, halt: () -> Unit, send: () -> Unit) = Column(Modifier.fillMaxWidth().background(look.page).navigationBarsPadding().imePadding().padding(horizontal = 12.dp).padding(top = 4.dp, bottom = 6.dp)) {
+@Composable private fun Composer(text: String, set: (String) -> Unit, hint: String, file: String, noFile: () -> Unit, mode: String, model: String, adding: Adding, stop: Boolean, ready: Boolean, pick: (String) -> Unit, halt: () -> Unit, send: () -> Unit) = Column(Modifier.fillMaxWidth().background(look.page).navigationBarsPadding().imePadding().padding(horizontal = 12.dp).padding(top = 4.dp, bottom = 6.dp)) {
     var focused by remember { mutableStateOf(false) }; val shape = RoundedCornerShape(18.dp)
     Column(Modifier.fillMaxWidth().clip(shape).background(look.card).border(1.dp, if (focused) look.accentText else look.line, shape).padding(top = 15.dp, bottom = 6.dp)) {
         Field(text, set, hint, Modifier.fillMaxWidth().padding(horizontal = 17.dp).heightIn(min = 44.dp).onFocus { focused = it }, most = 8)
+        if (file.isNotEmpty()) Row(Modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp).clip(RoundedCornerShape(10.dp)).background(look.card2).padding(start = 11.dp), verticalAlignment = Alignment.CenterVertically) { Sign(Icon.File, 16f, look.quiet); Say(file, 13.5f, weight = FontWeight.Medium, lines = 1, modifier = Modifier.weight(1f, false).padding(start = 8.dp)); IconButton(Icon.Close, "Not about ${file}", look.quiet, 15f, act = noFile) }
         if (adding.here || adding.busy.value || adding.failed.value) Added(adding, modifier = Modifier.padding(start = 16.dp))
         Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 7.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(Icon.Clip, "Add a picture", look.quiet, 22f, act = adding.pick)

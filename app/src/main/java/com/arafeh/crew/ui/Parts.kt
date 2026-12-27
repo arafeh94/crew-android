@@ -67,8 +67,8 @@ val Bold = FontWeight.Bold
 /** All text goes through here. [height] is the line height, for text of more than one line. */
 @Composable fun Say(text: String, size: Float = 15f, color: Color = look.text, weight: FontWeight = FontWeight.Normal, lines: Int = Int.MAX_VALUE, modifier: Modifier = Modifier, align: TextAlign? = null, height: Float = 0f, family: FontFamily = Inter) =
     androidx.compose.foundation.text.BasicText(text, modifier, style(size, color, weight, height, family, align), maxLines = lines, overflow = TextOverflow.Ellipsis)
-@Composable fun Say(text: AnnotatedString, size: Float = 15f, color: Color = look.text, weight: FontWeight = FontWeight.Normal, lines: Int = Int.MAX_VALUE, modifier: Modifier = Modifier, height: Float = 0f) =
-    androidx.compose.foundation.text.BasicText(text, modifier, style(size, color, weight, height), maxLines = lines, overflow = TextOverflow.Ellipsis)
+@Composable fun Say(text: AnnotatedString, size: Float = 15f, color: Color = look.text, weight: FontWeight = FontWeight.Normal, lines: Int = Int.MAX_VALUE, modifier: Modifier = Modifier, height: Float = 0f, family: FontFamily = Inter) =
+    androidx.compose.foundation.text.BasicText(text, modifier, style(size, color, weight, height, family), maxLines = lines, overflow = TextOverflow.Ellipsis)
 
 fun style(size: Float, color: Color, weight: FontWeight = FontWeight.Normal, height: Float = 0f, family: FontFamily = Inter, align: TextAlign? = null) =
     TextStyle(color = color, fontSize = size.sp, fontWeight = weight, fontFamily = family, lineHeight = (if (height > 0) height else size * 1.36f).sp, textAlign = align ?: TextAlign.Unspecified,
@@ -102,7 +102,7 @@ fun style(size: Float, color: Color, weight: FontWeight = FontWeight.Normal, hei
 /** A list that is upside down: what is sent here comes into sight, and what arrives does when the end was in sight. */
 @Composable fun FollowEnd(list: androidx.compose.foundation.lazy.LazyListState, newest: String?, sent: String?) {
     androidx.compose.runtime.LaunchedEffect(sent) { if (sent != null) list.scrollToItem(0) }
-    androidx.compose.runtime.LaunchedEffect(newest) { if (list.firstVisibleItemIndex <= 2) list.scrollToItem(0) }
+    androidx.compose.runtime.LaunchedEffect(newest) { if (list.firstVisibleItemIndex <= 3) list.scrollToItem(0) /* what was sent, its answer and "Working" can come at once */ }
 }
 
 /** A coloured word: a status. */

@@ -48,7 +48,7 @@ private val pagesSaver = listSaver<androidx.compose.runtime.snapshots.SnapshotSt
     var tab by rememberSaveable { mutableStateOf("inbox") }; val pages = rememberSaveable(saver = pagesSaver) { mutableStateListOf() }; val kept = rememberSaveableStateHolder(); var person by rememberSaveable { mutableStateOf(false) }
     val s = remember(crew, times) { Shell(crew, state, times, context, { r -> if (pages.lastOrNull() != r) pages.add(r) }, { if (pages.isNotEmpty()) { kept.removeState("${pages.size - 1} ${pages.last().save()}"); pages.removeAt(pages.lastIndex) } }, { r -> if (pages.isNotEmpty()) pages[pages.lastIndex] = r else pages.add(r) }) }
     LaunchedEffect(start.value) { start.value?.let { r -> pages.clear(); person = false; if (r.id.isEmpty() && r.more.isEmpty() && tabs.any { it.id == r.name }) tab = r.name else pages.add(r) } }
-    CompositionLocalProvider(LocalShell provides s) { Box(Modifier.fillMaxSize().background(look.page)) {
+    CompositionLocalProvider(LocalShell provides s, LocalKnown provides rememberKnown(w)) { Box(Modifier.fillMaxSize().background(look.page)) {
         if (!w.signedIn) { LaunchedEffect(Unit) { pages.clear(); tab = "inbox" }; return@Box SignInScreen() }
         val top = pages.lastOrNull()
         LaunchedEffect(top, tab) { val at = when (top?.name) { "issue" -> "issueText" to top.id; "talk" -> "thread" to top.id; "chat" -> "chat" to top.id; "output" -> "output" to top.id; "pr" -> "prText" to top.id; else -> null }; if (at == null || at.second.isEmpty() || at.second.startsWith("+")) crew.look(null) else crew.look(at.first, at.second) }
@@ -68,7 +68,7 @@ private val pagesSaver = listSaver<androidx.compose.runtime.snapshots.SnapshotSt
 }
 @Composable private fun Page(r: Route) { when (r.name) {
     "issue" -> IssueScreen(r.id, r.more); "new" -> NewIssueScreen(r.more); "talk" -> TalkScreen(r.id, r.more); "chat" -> ChatScreen(r.id, r.more); "team" -> TeamScreen(); "calendar" -> CalendarScreen(r.id)
-    "prs" -> PullsScreen(); "pr" -> PullScreen(r.id); "diffs" -> DiffsScreen(r.id, r.more); "projects" -> ProjectsScreen(); "output" -> OutputScreen(r.id); "account" -> AccountScreen(); "picture" -> PictureScreen(r.id, r.more); else -> {}
+    "prs" -> PullsScreen(); "pr" -> PullScreen(r.id); "diffs" -> DiffsScreen(r.id, r.more); "projects" -> ProjectsScreen(); "output" -> OutputScreen(r.id); "account" -> AccountScreen(); "picture" -> PictureScreen(r.id, r.more); "file" -> FileScreen(r.id, r.more); "files" -> FilesScreen(r.id); else -> {}
 } }
 
 @Composable private fun Home(tab: String, set: (String) -> Unit, kept: androidx.compose.runtime.saveable.SaveableStateHolder, person: Boolean, setPerson: (Boolean) -> Unit) { val s = shell; val w = s.world

@@ -7,30 +7,12 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.text.format.DateFormat
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.LinkAnnotation
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.TextLinkStyles
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontStyle
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextDecoration
-import androidx.compose.ui.text.withLink
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.arafeh.crew.*
 import kotlinx.coroutines.delay
@@ -70,9 +52,9 @@ sealed interface Fetch { data object Loading : Fetch; data object Away : Fetch; 
  * Asks the PC for a record when its screen opens, and again when the PC comes back. [fresh] is true when the one here is kept up to date anyway.
  * What comes back says what to show in its place while it isn't here.
  */
-@Composable fun rememberFetch(t: String, k: String, here: Boolean, fresh: Boolean = false): Fetch {
+@Composable fun rememberFetch(t: String, k: String, here: Boolean, fresh: Boolean = false, line: Int = 0, have: Long = 0): Fetch {
     val s = shell; val w = s.world
-    LaunchedEffect(t, k, w.on) { if (w.on && !(here && fresh)) s.crew.open(t, k) }
+    LaunchedEffect(t, k, w.on) { if (w.on && !(here && fresh)) s.crew.open(t, k, line = line, have = have) }
     // What was asked for leaves the phone after a week, maybe while it is looked at.
     var had by remember(t, k) { mutableStateOf(false) }; LaunchedEffect(here) { if (here) had = true else if (had) { had = false; s.crew.open(t, k) } }
     val last = w.opened(t, k)
@@ -96,7 +78,7 @@ sealed interface Fetch { data object Loading : Fetch; data object Away : Fetch; 
 
 @Composable fun waits(r: Request): String { val s = shell; return when (r.step) {
     Step.Waiting -> if (s.world.on) "Sending" else "Waits for your PC, until ${s.times.clock(r.until)}"
-    Step.Working -> "Your PC is on it"
+    Step.Working -> r.text.ifEmpty { "Your PC is on it" }
     Step.Done -> "Done, ${s.times.since(r.endedAt, System.currentTimeMillis())}"
     else -> r.text.ifEmpty { "It didn't work" }
 } }
@@ -127,22 +109,3 @@ sealed interface Fetch { data object Loading : Fetch; data object Away : Fetch; 
     Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { Sign(Icon.Pc, 16f, look.warn); Say(offTitle(w) + ", as of ${s.times.since(at, System.currentTimeMillis())}", 13f, look.quiet, lines = 1) }
 }
 fun offTitle(w: World) = when (w.reach) { Reach.NoInternet -> "No internet"; Reach.Checking -> "Looking for your PC"; Reach.NoPc -> "Waiting for your PC"; else -> "Your PC is off" }
-
-// ---------------- text with Markdown ----------------
-
-@Composable private fun painted(spans: List<Span>): AnnotatedString { val p = look; val s = shell; return remember(spans, p) { buildAnnotatedString { for (x in spans) {
-    val st = SpanStyle(fontWeight = if (x.bold) Semi else null, fontStyle = if (x.italic) FontStyle.Italic else null, fontFamily = if (x.code) Mono else null, background = if (x.code) p.card2 else Color.Unspecified, textDecoration = if (x.struck) TextDecoration.LineThrough else null)
-    if (x.link != null) withLink(LinkAnnotation.Clickable(x.link, TextLinkStyles(st.copy(color = p.info))) { s.link(x.link) }) { append(x.text) } else withStyle(st) { append(x.text) }
-} } } }
-
-@Composable fun Rich(text: String, modifier: Modifier = Modifier, size: Float = 15f, height: Float = 22f, color: Color = look.text, weight: FontWeight = FontWeight.Normal) {
-    val blocks = remember(text) { Markdown.parse(text) }
-    SelectionContainer { Column(modifier, Arrangement.spacedBy(8.dp)) { blocks.forEach { b -> when (b) {
-        is Block.Text -> if (b.heading > 0) Say(painted(b.spans), size + (4 - b.heading).coerceAtLeast(0), color, Semi, height = height + (4 - b.heading).coerceAtLeast(0)) else Say(painted(b.spans), size, color, weight, height = height)
-        is Block.Item -> Row(Modifier.padding(start = (b.level * 16).dp)) { Say(if (b.done == null) b.mark else if (b.done) "\u2611" else "\u2610", size, look.quiet, height = height); Say(painted(b.spans), size, color, height = height, modifier = Modifier.padding(start = 9.dp)) }
-        is Block.Quote -> { val line = look.line; Say(painted(b.spans), size, look.quiet, height = height, modifier = Modifier.drawBehind { drawRect(line, size = Size(3.dp.toPx(), this.size.height)) }.padding(start = 13.dp)) }
-        is Block.Code -> Code(b.text)
-        Block.Line -> Rule(0.dp, 0.dp)
-    } } } }
-}
-@Composable private fun Code(text: String) = Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(look.strip).border(1.dp, look.line, RoundedCornerShape(10.dp)).horizontalScroll(rememberScrollState()).padding(12.dp)) { Say(text, 12.5f, family = Mono, height = 18f) }
