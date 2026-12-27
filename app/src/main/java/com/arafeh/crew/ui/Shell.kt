@@ -52,9 +52,9 @@ sealed interface Fetch { data object Loading : Fetch; data object Away : Fetch; 
  * Asks the PC for a record when its screen opens, and again when the PC comes back. [fresh] is true when the one here is kept up to date anyway.
  * What comes back says what to show in its place while it isn't here.
  */
-@Composable fun rememberFetch(t: String, k: String, here: Boolean, fresh: Boolean = false): Fetch {
+@Composable fun rememberFetch(t: String, k: String, here: Boolean, fresh: Boolean = false, line: Int = 0, have: Long = 0): Fetch {
     val s = shell; val w = s.world
-    LaunchedEffect(t, k, w.on) { if (w.on && !(here && fresh)) s.crew.open(t, k) }
+    LaunchedEffect(t, k, w.on) { if (w.on && !(here && fresh)) s.crew.open(t, k, line = line, have = have) }
     // What was asked for leaves the phone after a week, maybe while it is looked at.
     var had by remember(t, k) { mutableStateOf(false) }; LaunchedEffect(here) { if (here) had = true else if (had) { had = false; s.crew.open(t, k) } }
     val last = w.opened(t, k)

@@ -55,7 +55,16 @@ data class Change(val id: String, val title: String, val files: Int, val list: L
 data class Option(val id: String, val title: String, val why: String)
 data class Question(val id: String, val text: String, val options: List<Option>, val answered: Boolean, val answer: String)
 data class Turn(val id: String, val threadId: String, val n: Int, val mine: Boolean, val text: String, val at: Long, val steps: List<String>, val seconds: Int,
-    val changes: List<Change>, val ask: Question?, val done: Boolean, val error: String)
+    val changes: List<Change>, val ask: Question?, val done: Boolean, val error: String, val files: List<Doc> = emptyList()) {
+    /** What the answer calls its files, exactly as the PC found it in the text. */
+    val names: Map<String, FileAt> by lazy(LazyThreadSafetyMode.PUBLICATION) { HashMap<String, FileAt>().apply { files.forEach { f -> f.says.forEach { (said, line) -> put(said, FileAt(f.ref, line)) } } } }
+}
+/** A file of an answer, as the list has it: nothing of what is in it. [kind] is design, picture, markdown, code or other; [how] is made, changed or named. */
+data class Doc(val ref: String, val name: String, val folder: String, val kind: String, val size: Long, val how: String, val added: Int, val removed: Int, val diff: String, val says: List<Pair<String, Int>>)
+data class Docs(val id: String, val files: List<Doc>, val more: Boolean)
+data class Page(val name: String, val w: Int, val h: Int)
+/** What is in a file, or in one page of a design. [text] is a piece that begins at line [from] when the file is big. */
+class Content(val key: String, val kind: String, val changed: Long, val text: String, val from: Int, val cut: Boolean, val picture: Picture?, val page: Int, val pages: List<Page>)
 data class Review(val who: String, val state: String)
 data class Pull(val key: String, val repo: String, val number: Int, val title: String, val from: String, val into: String, val personId: String, val who: String,
     val draft: Boolean, val state: String, val checks: String, val conflicts: Boolean, val reviews: List<Review>, val added: Int, val removed: Int, val updated: Long,
@@ -94,7 +103,10 @@ private fun read(t: String, k: String, d: JSONObject): Any? = when (t) {
     "thread" -> Talk(k, d.str("projectId"), d.str("project", 100), d.str("branch", 200), d.line("title", 300).ifEmpty { "Chat" }, d.str("state", 10), d.line("status", 300),
         d.time("since"), d.time("updated"), d.str("mode", 40), d.str("model"))
     "turn" -> Turn(k, d.str("threadId").ifEmpty { k.substringBeforeLast('/') }, if (d.has("n")) d.optInt("n") else k.substringAfterLast('/').toIntOrNull() ?: 0, d.str("by", 10) == "me", d.str("text", LONG),
-        d.time("at"), d.steps(), d.optInt("seconds"), d.objects("changes", 100).map(::change).filter { it.id.isNotEmpty() }, d.optJSONObject("ask")?.let(::question), d.optBoolean("done", true), d.str("error", 1000))
+        d.time("at"), d.steps(), d.optInt("seconds"), d.objects("changes", 100).map(::change).filter { it.id.isNotEmpty() }, d.optJSONObject("ask")?.let(::question), d.optBoolean("done", true), d.str("error", 1000), d.docs(100))
+    "files" -> Docs(k, d.docs(500), d.optBoolean("more"))
+    "file" -> { val at = d.time("changed"); Content(k, d.str("kind", 20), at, d.str("text", 2_000_000), d.optInt("from", 1).coerceAtLeast(1), d.optBoolean("cut"), d.str("data", Int.MAX_VALUE).takeIf { it.isNotEmpty() }?.let { Picture("file $k $at", d.str("mime", 60), d.optInt("w"), d.optInt("h"), it) },
+        d.optInt("page", 1).coerceAtLeast(1), d.objects("pages", 200).map { Page(it.str("name", 200), it.optInt("w"), it.optInt("h")) }) }
     "pr" -> Pull(k, d.str("repo", 200).ifEmpty { k.substringBeforeLast('#') }, if (d.has("number")) d.optInt("number") else k.substringAfterLast('#').toIntOrNull() ?: 0, d.str("title", 400), d.str("from", 200), d.str("into", 200),
         d.str("personId"), d.str("who", 100), d.optBoolean("draft"), d.str("state", 10), d.str("checks", 10), d.optBoolean("conflicts"),
         d.objects("reviews", 30).map { Review(it.str("who", 100), it.str("state", 40).lowercase()) }, d.optInt("added"), d.optInt("removed"), d.time("updated"), d.optBoolean("forMe"), d.optBoolean("mine"),
@@ -112,6 +124,9 @@ private fun read(t: String, k: String, d: JSONObject): Any? = when (t) {
 
 private const val LONG = 60_000
 
+private val docRef = Regex("[A-Za-z0-9_-]{1,64}")
+private fun JSONObject.docs(most: Int) = objects("files", most).map { o -> Doc(o.str("ref", 100), Markdown.clean(o.str("name", 300)), Markdown.clean(o.str("folder", 500)), o.str("kind", 20).takeIf { it in listOf("design", "picture", "markdown", "code") } ?: "other", o.optLong("size"), o.str("how", 20).ifEmpty { "named" }, o.optInt("added"), o.optInt("removed"), o.str("diff", 100),
+    o.objects("says", 20).map { it.str("text", 1000) to it.optInt("line").coerceAtLeast(0) }.filter { it.first.isNotBlank() }) }.filter { docRef.matches(it.ref) && it.name.isNotEmpty() }
 private fun changed(o: JSONObject) = Changed(o.str("ref", 500), o.str("name", 300), o.str("folder", 500), o.optInt("added"), o.optInt("removed"))
 private fun change(o: JSONObject): Change {
     val list = o.objects("files", 200).map(::changed).filter { it.ref.isNotEmpty() }

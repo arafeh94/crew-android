@@ -73,7 +73,7 @@ class FakeLink(val context: Context, private val listener: CloudListener) : Link
 
     private fun say(s: CloudStatus) { status = s; main.post { listener.status(s) } }
     private fun item(t: String, k: String) = "p_" + "%08x".format((t + k).hashCode()) + "%08x".format("$k|$t".hashCode())
-    private fun send(all: List<Triple<String, String, JSONObject?>>) { val list = all.map { (t, k, d) -> CloudChange(item(t, k), d?.let { Envelope(t, k, it).text() }, System.currentTimeMillis()) }; list.chunked(200).forEach { c -> main.post { listener.changed(c) } } }
+    private fun send(all: List<Triple<String, String, JSONObject?>>) { val list = all.map { (t, k, full) -> val d = if (way == "old" && t == "turn" && full != null) JSONObject(full.toString()).apply { remove("files") } else full; CloudChange(item(t, k), d?.let { Envelope(t, k, it).text() }, System.currentTimeMillis()) }; list.chunked(200).forEach { c -> main.post { listener.changed(c) } } }
     private fun tell(t: String, k: String, d: JSONObject) { records[t to k] = d; send(listOf(Triple(t, k, d))) }
     private fun gone(t: String, k: String) { records.remove(t to k); send(listOf(Triple(t, k, null))) }
     private fun change(t: String, k: String, vararg of: Pair<String, Any?>) { val d = JSONObject((records[t to k] ?: return).toString()); of.forEach { (n, v) -> if (v == null) d.remove(n) else d.put(n, v) }; tell(t, k, d) }
@@ -97,8 +97,10 @@ class FakeLink(val context: Context, private val listener: CloudListener) : Link
     private fun now() = System.currentTimeMillis()
     private fun act(id: String, word: String, a: JSONObject): Pair<Boolean, String> { val k = a.optString("key")
         when (word) {
-            "open" -> { val t = a.optString("t"); val of = a.optString("k"); if (of.endsWith(":env")) return false to "This file may hold secrets, so it stays on your PC."; if (a.has("before")) return older(of, a.optLong("before")) to ""
+            "open" -> { val t = a.optString("t"); val of = a.optString("k"); if (of.endsWith(":env") || of == "f-env") return false to "This file may hold secrets, so it stays on your PC."; if (a.has("before")) return older(of, a.optLong("before")) to ""
                 if (t == "message" || t == "turn") { val list = records.filter { it.key.first == t && it.key.second.startsWith("$of/") }; if (list.isEmpty()) return false to "There is nothing in it"; send(list.map { Triple(t, it.key.second, it.value) }); return true to "" }
+                if (t == "file") { val f = fileOf(of) ?: return false to "It isn't on your PC any more"; if (a.optLong("have") != f.optLong("changed")) send(listOf(Triple(t, of, f))); return true to "" }
+                if (t == "files" && way == "old") return false to "Your PC doesn't know this yet"
                 val r = records[t to of] ?: made(t, of) ?: return false to "It isn't on your PC any more"; tell(t, of, r) }
             "refresh" -> everything()
             "card.done" -> gone("card", a.optString("id"))
@@ -141,14 +143,14 @@ class FakeLink(val context: Context, private val listener: CloudListener) : Link
     private fun turns(t: String) = records.filter { it.key.first == "turn" && it.key.second.startsWith("$t/") }.map { it.key.second to it.value }.sortedBy { it.second.optInt("n") }
     private fun ask(a: JSONObject): String { val new = !a.has("threadId"); val t = a.optString("threadId").ifEmpty { "t${now()}" }; val text = a.optString("text")
         if (new) { val p = records["project" to a.optString("projectId")]!!; tell("thread", t, o("projectId" to a.optString("projectId"), "project" to p.optString("name"), "branch" to p.optString("branch"), "title" to text.lineSequence().first().take(60).ifEmpty { "A picture" }, "state" to "working", "status" to "Reading", "since" to now(), "updated" to now(), "mode" to a.optString("mode"), "model" to a.optString("model").ifEmpty { "claude:claude-opus-5-6" })) }
-        val n = (turns(t).lastOrNull()?.second?.optInt("n") ?: 0) + 1; tell("turn", "$t/$n", o("threadId" to t, "n" to n, "by" to "me", "text" to text, "at" to now(), "done" to true)); work(t, "I looked at it. The **setting** is read once when the app starts, so a change only counts after a restart.\n\n1. `settings.py` keeps the value\n2. `cart.py` now asks for it each time\n\nThe tests pass.", "Read the setting each time"); return t }
+        val n = (turns(t).lastOrNull()?.second?.optInt("n") ?: 0) + 1; tell("turn", "$t/$n", o("threadId" to t, "n" to n, "by" to "me", "text" to text, "at" to now(), "done" to true)); val about = a.optString("file").takeIf { it.isNotEmpty() }?.let { ref -> DOCS.find { it.ref == ref }?.name }; work(t, (if (about != null) "About `$about`: " else "") + "I looked at it. The **setting** is read once when the app starts, so a change only counts after a restart.\n\n1. `settings.py` keeps the value\n2. `cart.py` now asks for it each time\n\nThe tests pass.", "Read the setting each time"); return t }
     /** Writes an answer piece by piece, as the PC sends it while a phone looks. */
     private fun work(t: String, text: String, title: String?) { stopped -= t; val n = (turns(t).lastOrNull()?.second?.optInt("n") ?: 0) + 1; val key = "$t/$n"; val at = now(); change("thread", t, "state" to "working", "status" to "Reading the project", "since" to at, "updated" to at)
         val words = text.split(Regex("(?<=\\s)")); val steps = JSONArray()
         fun write(i: Int) { if (t in stopped) return
             if (i == 1) steps.put("Read 3 files"); if (i == 3) steps.put("Searched for get_setting")
             val done = i * 8 >= words.size + 24; val said = words.take(((i - 2) * 8).coerceAtLeast(0)).joinToString("")
-            tell("turn", key, o("threadId" to t, "n" to n, "by" to "claude", "text" to said, "at" to at, "steps" to JSONArray(steps.toString()), "seconds" to (now() - at) / 1000, "done" to done, "changes" to JSONArray().apply { if (done && title != null) put(o("id" to "c$at", "title" to title, "files" to 2, "added" to 14, "removed" to 5, "undone" to false)) }))
+            tell("turn", key, o("threadId" to t, "n" to n, "by" to "claude", "text" to said, "at" to at, "steps" to JSONArray(steps.toString()), "seconds" to (now() - at) / 1000, "done" to done, "changes" to JSONArray().apply { if (done && title != null) put(o("id" to "c$at", "title" to title, "files" to 2, "added" to 14, "removed" to 5, "undone" to false)) }).apply { if (done && title != null) put("files", JSONArray(listOf(doc("f-set", "changed", "settings.py"), doc("f-cart", "changed", "cart.py")))) })
             if (done) change("thread", t, "state" to "done", "status" to if (title != null) "Done. 1 commit on ${records["thread" to t]!!.optString("branch")}." else "Done.", "updated" to now())
             else { if (i > 2) change("thread", t, "status" to "Running the tests, ${(i * 9).coerceAtMost(63)} of 63 passed"); pc.postDelayed({ write(i + 1) }, 1000) } }
         write(0) }
@@ -161,7 +163,23 @@ class FakeLink(val context: Context, private val listener: CloudListener) : Link
         "picture" -> picture(k.removeSuffix("/full"), k.endsWith("/full")); "output" -> { output(k); records["output" to k] }
         "issueText" -> records["issue" to k]?.let { o("text" to "Nobody wrote more than the title yet.", "moves" to moveList(), "pictures" to JSONArray()) }
         "prText" -> records["pr" to k]?.let { o("summary" to "Small and clear. It touches **two files** and comes with a test.", "files" to JSONArray().put(file("$k:a", "search.py", "shop/search", it.optInt("added") - 12, it.optInt("removed"))).put(file("$k:b", "test_search.py", "tests/search", 12, 0))) }
+        "files" -> { val refs = LinkedHashMap<String, JSONObject>(); turns(k).reversed().forEach { (_, d) -> val l = d.optJSONArray("files"); for (i in 0 until (l?.length() ?: 0)) { val f = JSONObject(l!!.getJSONObject(i).toString()); f.remove("says"); if (f.optString("how") != "named") refs.putIfAbsent(f.optString("ref"), f) } }; o("files" to JSONArray(refs.values.toList()), "more" to false, "at" to now()) }
         "diff" -> diff(k); else -> null }
+    private class D(val ref: String, val name: String, val folder: String, val kind: String, val added: Int? = null, val removed: Int? = null)
+    private val DOCS = listOf(D("f-split", "login-split.figcraft", "tests", "design"), D("f-glass", "login-glass-dark.figcraft", "tests", "design"), D("f-mobile", "login-mobile.figcraft", "tests", "design"), D("f-shot", "login-shot.png", "tests", "picture"), D("f-gone", "login-old.figcraft", "tests", "design"),
+        D("f-tsx", "login.tsx", "src/pages", "code", 24, 2), D("f-readme", "README.md", "", "markdown", 6, 0), D("f-csv", "a_very_long_file_name_for_all_orders_of_the_year.csv", "exports/2026/a/folder/that/goes/deep", "code", 90000, 0), D("f-zip", "fonts.zip", "assets", "other"), D("f-env", "settings.local", "config", "code"), D("f-empty", "empty.txt", "tests", "code"), D("f-api", "api.ts", "src", "code"), D("f-set", "settings.py", "shop", "code", 8, 3), D("f-cart", "cart.py", "shop", "code", 6, 2))
+    private fun doc(ref: String, how: String, vararg says: Any): JSONObject { val d = DOCS.first { it.ref == ref }; return o("ref" to ref, "name" to d.name, "folder" to d.folder, "kind" to d.kind, "size" to 4200, "how" to how, "added" to d.added, "removed" to d.removed, "diff" to if (d.added != null) "g-$ref" else null, "says" to JSONArray(says.map { val m = Regex("[:#]L?(\\d+)").find(it.toString()); o("text" to it, "line" to m?.groupValues?.get(1)?.toInt()) })) }
+    private val written = 1_700_000_000_000L
+    private fun fileOf(k: String): JSONObject? { val ref = k.substringBefore('/'); val page = k.substringAfter('/', "1").toInt(); val d = DOCS.find { it.ref == ref && ref != "f-gone" } ?: return null; val f = o("name" to d.name, "folder" to d.folder, "kind" to d.kind, "size" to 4200, "changed" to written)
+        when { d.kind == "design" -> { val pages = if (ref == "f-split") listOf(o("name" to "Sign in", "w" to 1440, "h" to 1024), o("name" to "Forgotten password", "w" to 1440, "h" to 1024)) else listOf(o("name" to "Sign in", "w" to if (ref == "f-mobile") 390 else 1440, "h" to if (ref == "f-mobile") 844 else 1024)); drawn(f, if (ref == "f-mobile") 390 else 1440, if (ref == "f-mobile") 844 else 1024, if (ref == "f-glass") 0xFF17120E.toInt() else 0xFFF8F8F4.toInt(), pages[page - 1].optString("name")); f.put("page", page).put("pages", JSONArray(pages)) }
+            d.kind == "picture" -> drawn(f, 800, 600, 0xFFE9ECF1.toInt(), "A picture"); ref == "f-csv" -> f.put("text", (1..6000).joinToString("\n") { "${it + 40000},\"Order ${it + 40000}\",${it * 7 % 90}.00,2026-0${it % 9 + 1}-14" }).put("from", 40001).put("cut", true)
+            ref == "f-readme" -> f.put("text", "# Shop\n\nThe **web shop**. Start it with `npm run dev`.\n\n- Pages are in `src/pages`\n- The API is in [the notes](https://example.com/notes)\n\n| Page | File |\n| --- | --- |\n| Sign in | login.tsx |\n\n```sh\nnpm install\nnpm run dev\n```\n"); ref == "f-empty" -> f.put("text", "")
+            ref == "f-api" -> f.put("text", (1..400).joinToString("\n") { if (it == 142) "export const signIn = (mail: string) => post(\"/sign-in\", { mail })" else "export const call$it = () => get(\"/call/$it\") // number $it" })
+            ref == "f-tsx" -> f.put("text", TSX); else -> f.put("text", "\"\"\"Settings of the shop.\"\"\"\nfrom functools import cache\n\n\n@cache\ndef get_setting(name, default=None):\n    # Read once, kept until the end\n    return STORE.get(name, default) or 10\n") }
+        return f }
+    private fun drawn(f: JSONObject, w: Int, h: Int, back: Int, name: String) { val b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888); val c = Canvas(b); val p = Paint(Paint.ANTI_ALIAS_FLAG); c.drawColor(back); p.color = 0xFF33424F.toInt(); p.textSize = w / 18f; if (back == 0xFF17120E.toInt()) p.color = 0xFFF1E6D0.toInt(); c.drawText(name, w * .08f, h * .2f, p)
+        fun r(y: Float, color: Int) { p.color = color; c.drawRoundRect(w * .08f, h * y, w * .6f, h * (y + .09f), 14f, 14f, p) }; r(.3f, 0xFFD5D7D8.toInt()); r(.44f, 0xFFD5D7D8.toInt()); r(.62f, 0xFF1F6F8B.toInt()); p.color = 0xFF1F6F8B.toInt(); c.drawCircle(w * .8f, h * .45f, w * .12f, p)
+        val out = ByteArrayOutputStream(); b.compress(Bitmap.CompressFormat.PNG, 100, out); f.put("mime", "image/png").put("w", w).put("h", h).put("data", Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)) }
     private fun output(p: String) { val name = records["project" to p]?.optString("name"); val lines = if (p == "demo") listOf("$ python manage.py runserver", "Performing system checks...", "System check identified no issues.", "Starting server at 127.0.0.1:8000", "GET /  200", "GET /cart  200", "POST /cart/coupon  200", "GET /checkout  500", "", "Traceback (most recent call last):", "  views.py, line 88, in checkout", "  rate = RATES[zone]", "KeyError: 'EU-2'", "", "Process ended with code 1") else listOf("$ start $name", "Ready in 412 ms") + (1..60).map { "GET /products?page=$it  200" }
         tell("output", p, o("lines" to JSONArray(lines), "at" to now())) }
     private fun diff(k: String): JSONObject { fun l(kind: String, old: Int, new: Int, text: String) = JSONArray(listOf(kind, old, new, text))
@@ -210,6 +228,8 @@ class FakeLink(val context: Context, private val listener: CloudListener) : Link
         put("turn", "t2/4", "threadId" to "t2", "n" to 4, "by" to "claude", "text" to "The page is ready to build. I need one answer first.\n\nShould people need to sign in to see the balance?", "at" to now - 100_000, "steps" to JSONArray(listOf("Read 6 files")), "seconds" to 48, "done" to false, "ask" to o("id" to "q1", "text" to "Should people need to sign in to see the balance?", "answered" to false, "options" to JSONArray(listOf(o("id" to "a", "title" to "No, only the card number", "why" to "Quick, and works for gifts"), o("id" to "b", "title" to "Yes, sign in first", "why" to "Safer, but one more step")))))
         put("turn", "t3/1", "threadId" to "t3", "n" to 1, "by" to "me", "text" to "Why are emails sent twice?", "at" to now - 55 * min, "done" to true); put("turn", "t3/2", "threadId" to "t3", "n" to 2, "by" to "claude", "text" to "Two workers read the same queue, and nothing marks a message as taken.\n\n- `worker.py` starts twice on the server\n- the queue has no lock\n\nOne worker for each queue is enough. **SHOP-203** is about the same thing.", "at" to now - 54 * min, "steps" to JSONArray(listOf("Read 9 files", "Looked at the server's settings")), "seconds" to 71, "done" to true)
         put("turn", "t6/1", "threadId" to "t6", "n" to 1, "by" to "me", "text" to "What does the export do?", "at" to now - 5 * day, "done" to true); put("turn", "t6/2", "threadId" to "t6", "n" to 2, "by" to "claude", "text" to "", "at" to now - 5 * day, "error" to "Claude is busy. Try again later.", "done" to true)
+        talk("t8", "Login page designs", "web", "done", "Done. 1 commit on gift-cards.", 20 * min); put("turn", "t8/1", "threadId" to "t8", "n" to 1, "by" to "me", "text" to "Give 5 designs for the login page", "at" to now - 25 * min, "done" to true)
+        put("turn", "t8/2", "threadId" to "t8", "n" to 2, "by" to "claude", "text" to "I made the login designs in tests/, next to your existing ones:\n\n- `tests/login-split.figcraft`\n- [the glass one](tests/login-glass-dark.figcraft)\n- tests/login-mobile.figcraft\n\nThe page is `src/pages/login.tsx:12`, it calls `src/api.ts:142`. What isn't one stays text: `npm run dev`, `tests/nothing.py`. See [the notes](https://example.com/notes) and `config/settings.local`.", "at" to now - 24 * min, "steps" to JSONArray(listOf("Read 4 files")), "seconds" to 74, "done" to true, "files" to JSONArray(listOf(doc("f-split", "made", "tests/login-split.figcraft"), doc("f-glass", "made", "tests/login-glass-dark.figcraft"), doc("f-mobile", "made", "tests/login-mobile.figcraft"), doc("f-shot", "made"), doc("f-gone", "made"), doc("f-zip", "made"), doc("f-empty", "made"), doc("f-csv", "made"), doc("f-tsx", "changed", "src/pages/login.tsx:12"), doc("f-readme", "changed"), doc("f-api", "named", "src/api.ts:142"), doc("f-env", "named", "config/settings.local"))))
         fun pr(n: Int, title: String, from: String, who: String, a: Int, r: Int, vararg more: Pair<String, Any?>) = put("pr", "demo/shop_backend#$n", "repo" to "demo/shop_backend", "number" to n, "title" to title, "from" to from, "into" to "dev", "personId" to who, "who" to people.first { it.first == who }.second, "head" to "9f2c11a0".repeat(5), "draft" to false, "state" to "open", "checks" to "passed", "conflicts" to false, "reviews" to JSONArray(), "added" to a, "removed" to r, "updated" to now - (420 - n) * hour, "forMe" to false, "mine" to (who == "sam"), "merges" to JSONArray(listOf("squash", "merge", "rebase"))).also { more.forEach { (k, v) -> records["pr" to "demo/shop_backend#$n"]!!.put(k, v) } }
         pr(412, "Apply discounts before shipping", "coupon-order", "sam", 18, 6, "reviews" to JSONArray(listOf(o("who" to "Maya Stone", "state" to "approved"))), "checks" to "passed"); pr(409, "Search answers in 200 ms", "search-speed", "maya", 214, 88, "forMe" to true); pr(407, "Gift card page", "gift-cards", "lina", 530, 12, "draft" to true); pr(401, "One worker per queue", "email-queue", "omar", 42, 19, "conflicts" to true); pr(398, "Export orders to CSV", "csv-export", "lina", 167, 3, "checks" to "failed"); pr(405, "Faster product pages", "product-speed", "maya", 90, 41, "state" to "merged")
         put("prText", "demo/shop_backend#412", "summary" to "The discount is now taken from the price of the items, and shipping is added after. Orders with one coupon don't change. Low risk: one function, with tests for both orders.", "files" to JSONArray(listOf(file("f:a", "totals.py", "shop/checkout", 9, 6), file("f:b", "test_totals.py", "tests/checkout", 9, 0), file("f:cut", "CHANGELOG.md", "", 1, 1), file("f:env", ".env", "", 1, 0))))
@@ -367,3 +387,27 @@ def total(order):
 ---
 
 ​Last words.￼"""
+
+private val TSX = """import { useState } from "react"
+import { signIn } from "../api"
+
+export function Login() {
+  const [mail, setMail] = useState("")
+  const [error, setError] = useState()
+
+  // Says what went wrong under the field
+  async function send() {
+    const answer = await signIn(mail)
+    if (!answer.ok) setError(answer.why)
+  }
+
+  return (
+    <form onSubmit={send}>
+      <h1>Sign in</h1>
+      <Mail value={mail} set={setMail} label="The address you signed up with, the one from your team" />
+      {error && <Problem text={error} />}
+      <Button>Continue</Button>
+    </form>
+  )
+}
+"""

@@ -82,7 +82,8 @@ private fun wayName(w: String) = when (w) { "squash" -> "Squash"; "rebase" -> "R
 
 /** The files of a pull request, or of one change of Claude's; [at] is where it begins, or the change. */
 @Composable fun DiffsScreen(of: String, at: String) { val s = shell; val w = s.world; val change = w.turns[of]?.changes?.find { it.id == at }
-    val files = w.pullTexts[of]?.files ?: change?.list?.ifEmpty { null } .orEmpty(); var n by rememberSaveable { mutableIntStateOf(if (change == null) at.toIntOrNull() ?: 0 else 0) }; val f = files.getOrNull(n)
+    val doc = if (at.startsWith("=")) w.turns.values.firstNotNullOfOrNull { t -> t.files.find { it.diff == at.drop(1) } } else null
+    val files = if (doc != null) listOf(Changed(doc.diff, doc.name, doc.folder, doc.added, doc.removed)) else w.pullTexts[of]?.files ?: change?.list?.ifEmpty { null } .orEmpty(); var n by rememberSaveable { mutableIntStateOf(if (change == null) at.toIntOrNull() ?: 0 else 0) }; val f = files.getOrNull(n)
     if (f == null) return Column(Modifier.fillMaxSize()) { Bar("Changes"); if (w.loaded) Nothing("It isn't here any more", icon = Icon.File) else Bones(Modifier.padding(20.dp)) }
     val diff by remember(f.ref) { s.crew.heavy("diff", f.ref) }.collectAsState(null); val d = (diff as? Diff)?.takeIf { it.ref == f.ref }; val fetch = rememberFetch("diff", f.ref, d != null)
     val lines = remember(d) { d?.hunks?.flatMap { h -> (if (h.head.isEmpty()) emptyList() else listOf(h.head to null)) + h.lines.map { "" to it } }.orEmpty() }

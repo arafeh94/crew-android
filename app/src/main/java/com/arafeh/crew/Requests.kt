@@ -70,7 +70,7 @@ private fun args(vararg of: Pair<String, Any?>) = JSONObject().apply { of.forEac
 
 /** Every request of the contract, with exactly its arguments. */
 object Wishes {
-    fun open(t: String, k: String, before: Long = 0) = Wish(Act.Open, "", "$t|$k", args("t" to t, "k" to k, "before" to before.takeIf { it > 0 }))
+    fun open(t: String, k: String, before: Long = 0, line: Int = 0, have: Long = 0) = Wish(Act.Open, "", "$t|$k", args("t" to t, "k" to k, "before" to before.takeIf { it > 0 }, "line" to line.takeIf { it > 0 }, "have" to have.takeIf { it > 0 }))
     fun refresh() = Wish(Act.Refresh, "Refresh")
     fun cardDone(c: Card) = Wish(Act.CardDone, "Done: ${c.title}", "card|${c.id}", args("id" to c.id))
     fun comment(key: String, text: String) = Wish(Act.IssueComment, "Comment on $key", "issue|$key", args("key" to key, "text" to text))
@@ -80,8 +80,8 @@ object Wishes {
     fun draft(text: String) = Wish(Act.IssueDraft, "Draft an issue", "", args("text" to text))
     fun create(title: String, text: String, type: String, project: String, personId: String, priority: String, picture: String?) =
         Wish(Act.IssueCreate, "Create \"$title\"", "", args("title" to title, "text" to text, "type" to type, "project" to project, "personId" to personId, "priority" to priority, "picture" to picture))
-    fun ask(threadId: String?, projectId: String, text: String, mode: String, model: String, picture: String?) =
-        Wish(Act.AskSend, if (threadId == null) "New chat with Claude" else "Ask Claude", threadId?.let { "thread|$it" } ?: "", args("threadId" to threadId, "projectId" to projectId, "text" to text, "mode" to mode, "model" to model, "picture" to picture))
+    fun ask(threadId: String?, projectId: String, text: String, mode: String, model: String, picture: String?, file: String? = null) =
+        Wish(Act.AskSend, if (threadId == null) "New chat with Claude" else "Ask Claude", threadId?.let { "thread|$it" } ?: "", args("threadId" to threadId, "projectId" to projectId, "text" to text, "mode" to mode, "model" to model, "picture" to picture, "file" to file))
     fun answer(threadId: String, askId: String, option: Option?, text: String) =
         Wish(Act.AskAnswer, "Answer Claude", "thread|$threadId", args("threadId" to threadId, "askId" to askId, "option" to option?.id, "text" to if (option == null) text else null), args("answer" to (option?.title ?: text)))
     fun stop(threadId: String) = Wish(Act.AskStop, "Stop Claude", "thread|$threadId", args("threadId" to threadId))

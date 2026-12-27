@@ -68,7 +68,7 @@ private val pagesSaver = listSaver<androidx.compose.runtime.snapshots.SnapshotSt
 }
 @Composable private fun Page(r: Route) { when (r.name) {
     "issue" -> IssueScreen(r.id, r.more); "new" -> NewIssueScreen(r.more); "talk" -> TalkScreen(r.id, r.more); "chat" -> ChatScreen(r.id, r.more); "team" -> TeamScreen(); "calendar" -> CalendarScreen(r.id)
-    "prs" -> PullsScreen(); "pr" -> PullScreen(r.id); "diffs" -> DiffsScreen(r.id, r.more); "projects" -> ProjectsScreen(); "output" -> OutputScreen(r.id); "account" -> AccountScreen(); "picture" -> PictureScreen(r.id, r.more); else -> {}
+    "prs" -> PullsScreen(); "pr" -> PullScreen(r.id); "diffs" -> DiffsScreen(r.id, r.more); "projects" -> ProjectsScreen(); "output" -> OutputScreen(r.id); "account" -> AccountScreen(); "picture" -> PictureScreen(r.id, r.more); "file" -> FileScreen(r.id, r.more); "files" -> FilesScreen(r.id); else -> {}
 } }
 
 @Composable private fun Home(tab: String, set: (String) -> Unit, kept: androidx.compose.runtime.saveable.SaveableStateHolder, person: Boolean, setPerson: (Boolean) -> Unit) { val s = shell; val w = s.world
