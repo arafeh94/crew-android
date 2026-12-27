@@ -1,0 +1,2 @@
+HSPLcom/arafeh/crew/**;->**(**)**
+Lcom/arafeh/crew/**;

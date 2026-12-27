@@ -2,5 +2,7 @@
 <!-- Only a debug build: the joint test (JointLink) reaches a server on the computer that runs the emulator. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
-    <application android:networkSecurityConfig="@xml/joint_test" />
+    <application android:networkSecurityConfig="@xml/joint_test" >
+        <profileable android:shell="true" />
+    </application>
 </manifest>
