@@ -25,10 +25,10 @@ class RequestsTest {
         assertEquals(setOf("chatId", "text"), Wishes.say("c", Person("p", "P", "in", 0, "", true), "P", "Hi", null).args.keys().asSequence().toSet()); assertEquals(setOf("t", "k"), Wishes.open("diff", "x").args.keys().asSequence().toSet())
     }
     @Test fun how_long_each_may_wait() {
-        val minutes = mapOf("open" to 2, "refresh" to 2, "card.done" to 60, "issue.comment" to 60, "issue.move" to 60, "issue.assign" to 60, "issue.draft" to 10, "issue.create" to 60, "ask.send" to 10, "ask.answer" to 60, "ask.stop" to 2, "ask.undo" to 2, "pr.merge" to 1, "project.start" to 1, "project.stop" to 1, "chat.send" to 10, "chat.read" to 60, "meeting.answer" to 60)
+        val minutes = mapOf("open" to 2, "refresh" to 2, "card.done" to 60, "issue.comment" to 60, "issue.move" to 60, "issue.assign" to 60, "issue.draft" to 10, "issue.create" to 60, "ask.send" to 10, "ask.answer" to 60, "ask.stop" to 2, "ask.undo" to 2, "pr.merge" to 1, "pr.hide" to 60, "pr.close" to 1, "pr.stop" to 1, "project.start" to 1, "project.stop" to 1, "chat.send" to 10, "chat.read" to 60, "meeting.answer" to 60)
         minutes.forEach { (word, m) -> assertEquals(word, m * 60_000L, Act.of(word)!!.lasts) }
         val clock = Act.entries.filter { it.word.startsWith("clock.") }; assertEquals(4, clock.size); clock.forEach { assertEquals(30_000, it.lasts) }
-        assertEquals((clock.map { it.word } + listOf("pr.merge", "project.start", "project.stop")).toSet(), Act.entries.filter { it.needsPc }.map { it.word }.toSet()); assertEquals(minutes.size + 4, Act.entries.size)
+        assertEquals((clock.map { it.word } + listOf("pr.merge", "pr.close", "pr.stop", "project.start", "project.stop")).toSet(), Act.entries.filter { it.needsPc }.map { it.word }.toSet()); assertEquals(minutes.size + 4, Act.entries.size)
     }
     @Test fun the_change_shows_at_once_and_goes_back_when_it_fails() {
         val r = request(Wishes.move("SHOP-1", move)); assertEquals("Review", over(r).issue(issue).status); assertEquals("review", over(r).issue(issue).statusKind)

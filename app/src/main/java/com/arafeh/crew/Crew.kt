@@ -39,6 +39,7 @@ data class World(
     val issues: Map<String, Issue> = emptyMap(), val texts: Map<String, IssueText> = emptyMap(), val comments: Map<String, Comment> = emptyMap(), val drafts: Map<String, Draft> = emptyMap(),
     val projects: Map<String, Project> = emptyMap(), val talks: Map<String, Talk> = emptyMap(), val turns: Map<String, Turn> = emptyMap(), val pulls: Map<String, Pull> = emptyMap(),
     val pullTexts: Map<String, PullText> = emptyMap(), val chats: Map<String, Chat> = emptyMap(), val messages: Map<String, Message> = emptyMap(), val meetings: Map<String, Meeting> = emptyMap(),
+    val board: Board? = null, val found: Map<String, Found> = emptyMap(), val links: Map<String, Linked> = emptyMap(), val pullBoard: PullBoard? = null,
     val requests: List<Request> = emptyList(), val going: Map<String, Request> = emptyMap(),
 ) {
     val on get() = reach == Reach.On
@@ -189,6 +190,13 @@ class Crew(internal val app: Context, makeLink: (Context, CloudListener) -> Link
         send(Wishes.open(t, k, before, line, have))
     }
 
+    /** Lets the PC look for the issues of these filters, unless it is doing that already or just did. */
+    fun find(v: View) { val w = out.value; if (!w.on) return; val last = w.opened("board", Views.id(v)); if (last != null && (last.step.open || System.currentTimeMillis() - last.endedAt < 60_000 && last.step == Step.Done)) return; send(Wishes.board(v)) }
+
+    /** The board as this phone shows it: the PC's view it began with, and the filters when they were changed here. They never go to the PC. */
+    val boardView = MutableStateFlow(prefs.getString("board", null)?.let { try { view(JSONObject(it)) } catch (_: org.json.JSONException) { null } }); val boardPick = MutableStateFlow(prefs.getString("boardPick", "").orEmpty())
+    fun board(pick: String, changed: View?) { boardPick.value = pick; boardView.value = changed; prefs.edit().putString("boardPick", pick).putString("board", changed?.json()?.toString()).apply() }
+
     // ---------------- records that are read one by one ----------------
 
     /** A picture, an output or a diff: too big to hold all of them. Null while it isn't here. */
@@ -211,7 +219,7 @@ class Crew(internal val app: Context, makeLink: (Context, CloudListener) -> Link
             reach = watch.reach(pc, status, now), pc = pc, me = (base["me"]?.values?.firstOrNull() as Me?)?.let(over::me),
             people = all("person", was.people), jira = all("jira", was.jira), cards = all("card", was.cards, over::card), activity = all("activity", was.activity), issues = all("issue", was.issues, over::issue),
             texts = all("issueText", was.texts), comments = all("comment", was.comments), drafts = all("draft", was.drafts), projects = all("project", was.projects), talks = all("thread", was.talks, over::talk),
-            turns = all("turn", was.turns, over::turn), pulls = all("pr", was.pulls), pullTexts = all("prText", was.pullTexts), chats = all("chat", was.chats, over::chat), messages = all("message", was.messages),
+            turns = all("turn", was.turns, over::turn), pulls = all("pr", was.pulls, over::pull), board = base["board"]?.values?.firstOrNull() as Board?, found = all("boardFound", was.found), links = all("link", was.links), pullBoard = base["prBoard"]?.values?.firstOrNull() as PullBoard?, pullTexts = all("prText", was.pullTexts), chats = all("chat", was.chats, over::chat), messages = all("message", was.messages),
             meetings = all("meeting", was.meetings), requests = if (list == was.requests) was.requests else list,
             going = list.filter { it.act.needsPc }.mapNotNull { over.going(it.about) }.associateBy { it.about },
         )
@@ -233,6 +241,6 @@ class Crew(internal val app: Context, makeLink: (Context, CloudListener) -> Link
 
     companion object {
         /** Held in memory, so every screen opens at once. The other types are read when they are looked at. */
-        private val ALWAYS = listOf("pc", "me", "person", "card", "activity", "issue", "meeting", "chat", "thread", "project", "pr", "jira", "issueText", "comment", "turn", "message", "prText", "draft")
+        private val ALWAYS = listOf("pc", "me", "person", "card", "activity", "issue", "meeting", "chat", "thread", "project", "pr", "jira", "issueText", "comment", "turn", "message", "prText", "draft", "board", "boardFound", "link", "prBoard")
     }
 }

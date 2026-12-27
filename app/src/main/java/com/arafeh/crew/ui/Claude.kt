@@ -26,12 +26,13 @@ fun modelName(m: String): String = Regex("(?:.*?)(opus|sonnet|haiku|fable)-(\\d+
 private fun modeName(m: String) = when (m) { "readonly" -> "Read only"; "", "auto" -> "Auto"; else -> m.replaceFirstChar(Char::uppercase) }
 
 @Composable fun TalksScreen() { val s = shell; val w = s.world; val find = rememberFind(); val now = rememberNow(); var part by rememberSaveable { mutableStateOf("") }; val q = find.value.orEmpty().trim()
-    val names = remember(w.talks) { w.talks.values.sortedByDescending { it.updated }.map { it.project }.filter { it.isNotEmpty() }.distinct().take(12) }
-    val all = remember(w.talks, part, q) { w.talks.values.filter { (part.isEmpty() || it.project == part) && (q.isEmpty() || it.title.contains(q, true) || it.status.contains(q, true)) }.sortedByDescending { it.updated } }
+    val names = remember(w.talks) { w.talks.values.sortedByDescending { it.updated }.filter { it.link !in w.links }.map { it.project }.filter { it.isNotEmpty() }.distinct().take(12) }
+    val links = remember(w.links) { w.links.values.sortedBy { it.name.lowercase() } }
+    val all = remember(w.talks, part, q) { w.talks.values.filter { (part.isEmpty() || if (part.startsWith("+")) it.link == part.drop(1) else it.link.isEmpty() && it.project == part) && (q.isEmpty() || it.title.contains(q, true) || it.status.contains(q, true)) }.sortedByDescending { it.updated } }
     val new = w.requests.filter { it.act == Act.AskSend && it.about.isEmpty() && (it.step.open || it.step.bad) }
     Column(Modifier.fillMaxSize()) {
         Head("Claude", find)
-        if (names.size > 1) Chips(listOf("" to "All") + names.map { it to it }, part) { part = it }
+        if (names.size + links.size > 1) Chips(listOf("" to "All") + links.map { "+" + it.id to it.name } + names.map { it to it }, part, icons = links.associate { "+" + it.id to Icon.Link }) { part = it }
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 96.dp)) {
             if (!w.loaded || w.talks.isEmpty() && w.arriving) item("bones") { Spacer(Modifier.height(8.dp)); BoneList(5, tall = 82.dp) }
             else {
@@ -48,7 +49,7 @@ private fun modeName(m: String) = when (m) { "readonly" -> "Read only"; "", "aut
 @Composable private fun TalkRow(t: Talk, now: Long) { val s = shell
     Column(Modifier.fillMaxWidth().heightIn(min = 82.dp).tap { s.go(Route("talk", t.id)) }.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 11.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) { Say(t.title, 15.5f, weight = Semi, lines = 1, modifier = Modifier.weight(1f).padding(end = 10.dp)); if (t.state == "working") Ticking(t.since) else if (t.state != "asks") Say(s.times.list(t.updated, now), 12.5f, look.faint, lines = 1) }
-        if (t.project.isNotEmpty()) Say(t.project, 13f, look.faint, lines = 1)
+        if (t.project.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically) { if (t.link.isNotEmpty()) { Sign(Icon.Link, 14f, look.faint); Spacer(Modifier.width(6.dp)) }; Say(t.project, 13f, look.faint, lines = 1) }
         Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) { val c = when (t.state) { "working" -> look.accentText; "asks" -> look.warn; "failed" -> look.bad; else -> look.quiet }
             if (t.busy) { Spacer(Modifier.width(1.dp)); if (t.state == "working") LiveDot(c) else Box(Modifier.size(8.dp).clip(CircleShape).background(c)); Spacer(Modifier.width(7.dp)) }
             Say(t.status.ifEmpty { when (t.state) { "working" -> "Working"; "asks" -> "Asks you a question"; "failed" -> "It stopped with an error"; else -> "Done" } }, 13.5f, c, if (t.busy) FontWeight.Medium else FontWeight.Normal, 1) }
@@ -72,7 +73,7 @@ const val ABOUT = "\u001e"
     val fetch = if (new) null else rememberFetch("turn", id, turns.isNotEmpty(), turns.isNotEmpty() && (w.talks.values.sortedByDescending { it.updated }.take(30).any { it.id == id }))
     val first = w.requests.find { it.id == sent }
     LaunchedEffect(first?.step) { if (first?.step == Step.Done && first.ref.isNotEmpty()) s.replace(Route("talk", first.ref)) }
-    if (project.isEmpty() && new) LaunchedEffect(w.projects) { project = (w.talks.values.maxByOrNull { it.updated }?.projectId?.takeIf { it in w.projects } ?: w.projects.keys.firstOrNull()).orEmpty() }
+    if (project.isEmpty() && new) LaunchedEffect(w.projects) { project = (w.talks.values.maxByOrNull { it.updated }?.let { it.link.ifEmpty { it.projectId } }?.takeIf { it in w.projects || it in w.links } ?: w.projects.keys.firstOrNull()).orEmpty() }
     val mine = w.requests.filter { r -> r.act == Act.AskSend && (r.id == sent || !new && r.about == "thread|$id") && (r.step.open || r.step.bad || r.step == Step.Done && now - r.endedAt < Request.SETTLE && turns.none { it.mine && it.at >= r.madeAt - 120_000 && it.text.trim() == r.arg("text").trim() }) }
     val ask = turns.lastOrNull()?.ask?.takeIf { !it.answered }; val answering = w.of("thread|$id", Act.AskAnswer).filter { it.step.open && slow(it) || it.step.bad }
     // It waits for something only the PC can allow; the phone can read what, and stop it.
@@ -80,11 +81,11 @@ const val ABOUT = "\u001e"
     val stopping = w.of("thread|$id", Act.AskStop, Act.AskUndo).filter { it.step.bad || it.step.open && slow(it) }
     fun send() { val said = text.trim(); val picture = adding.read(); if (said.isEmpty() && picture == null) return
         if (ask != null && picture == null) { if (s.send(Wishes.answer(id, ask.id, null, said)) != null) text = "" }
-        else s.send(Wishes.ask(id.takeIf { !new }, if (new) project else t?.projectId.orEmpty(), said, mode, model, picture, about.ifEmpty { null }))?.let { if (new) sent = it; text = ""; about = ""; adding.clear() }
+        else s.send(Wishes.ask(id.takeIf { !new }, if (new) project else t?.let { it.link.ifEmpty { it.projectId } }.orEmpty(), said, mode, model, picture, about.ifEmpty { null }))?.let { if (new) sent = it; text = ""; about = ""; adding.clear() }
     }
     Column(Modifier.fillMaxSize()) {
-        Bar(t?.title ?: if (new) "New chat" else "Chat", t?.let { listOf(it.project, it.branch).filter { x -> x.isNotEmpty() }.joinToString(", ") } ?: if (new) w.projects[project]?.name else null,
-            if (new) emptyList() else listOf("New chat here" to { s.go(Route("talk", "+" + t?.projectId.orEmpty())) }, "Copy the last answer" to { s.copy(turns.lastOrNull { !it.mine }?.text.orEmpty()) }))
+        Bar(t?.title ?: if (new) "New chat" else "Chat", t?.let { listOf(it.project, it.branch).filter { x -> x.isNotEmpty() }.joinToString(", ") } ?: if (new) w.links[project]?.let { "${it.name}, ${it.projects.size} repos" } ?: w.projects[project]?.name else null,
+            if (new) emptyList() else listOf("New chat here" to { s.go(Route("talk", "+" + t?.let { it.link.ifEmpty { it.projectId } }.orEmpty())) }, "Copy the last answer" to { s.copy(turns.lastOrNull { !it.mine }?.text.orEmpty()) }))
         val list = rememberLazyListState(); FollowEnd(list, turns.lastOrNull()?.id, (mine.lastOrNull() ?: w.of("thread|$id", Act.AskAnswer).lastOrNull())?.id)
         // Upside down, so the newest part stays in place while it grows; one that is shorter than the screen still begins at the top.
         LazyColumn(Modifier.weight(1f), list, PaddingValues(top = 12.dp, bottom = 12.dp), reverseLayout = true, verticalArrangement = Arrangement.Top) {
@@ -93,7 +94,8 @@ const val ABOUT = "\u001e"
             if (t != null && (t.state == "working" || permission)) item("live") { Live(t) }
             items(turns.asReversed(), { it.id }, { if (it.mine) "mine" else "claude" }) { x -> if (x.mine) Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.End) { Mine(x.text) } else ClaudeTurn(x, t, { undo = it }) }
             if (turns.isEmpty() && mine.isEmpty()) item("none") {
-                if (new) Column(Modifier.padding(top = 4.dp)) { Section("Project"); w.projects.values.sortedBy { it.name }.let { list -> list.forEach { p -> Part(p === list.first(), p === list.last()) { PickRow(p.name, p.id == project, sub = p.branch) { project = p.id } } } }; if (w.projects.isEmpty()) Nothing("No projects yet", icon = Icon.Folder) }
+                if (new) Column(Modifier.padding(top = 4.dp)) { w.links.values.sortedBy { it.name.lowercase() }.let { list -> if (list.isNotEmpty()) Section("Linked projects"); list.forEach { l -> Part(l === list.first(), l === list.last()) { PickRow(l.name, l.id == project, sub = l.projects.mapNotNull { w.projects[it]?.name }.joinToString(", "), lead = { Sign(Icon.Link, 20f, look.accentText) }) { project = l.id } } } }
+                    Section("Project"); w.projects.values.sortedBy { it.name }.let { list -> list.forEach { p -> Part(p === list.first(), p === list.last()) { PickRow(p.name, p.id == project, sub = p.branch) { project = p.id } } } }; if (w.projects.isEmpty()) Nothing("No projects yet", icon = Icon.Folder) }
                 else Missing(fetch!!, "turn", id) { Column(Modifier.padding(20.dp), Arrangement.spacedBy(24.dp)) { Bones(lines = listOf(.7f, .5f)); Bones(lines = listOf(1f, .9f, .95f, .4f)) } }
             }
         }

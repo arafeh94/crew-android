@@ -39,7 +39,9 @@ data class Jira(val key: String, val name: String, val types: List<Choice>)
 data class Card(val id: String, val title: String, val why: String, val issueKey: String, val personId: String, val reply: String)
 data class Activity(val id: String, val issueKey: String, val title: String, val personId: String, val who: String, val text: String, val at: Long)
 data class Issue(val key: String, val title: String, val type: String, val typeKind: String, val status: String, val statusKind: String, val personId: String,
-    val priority: String, val due: Long, val updated: Long, val project: String)
+    val priority: String, val due: Long, val updated: Long, val project: String,
+    /** Only from a PC with views: [stage] is -1 without one, [category] is Jira's new, indeterminate or done. */
+    val epic: Choice? = null, val category: String = "", val stage: Double = -1.0, val statusSince: Long = 0)
 data class Move(val id: String, val name: String, val to: String, val kind: String)
 data class Pic(val ref: String, val name: String, val w: Int, val h: Int)
 data class IssueText(val key: String, val text: String, val moves: List<Move>, val pictures: List<Pic>)
@@ -49,7 +51,7 @@ data class Draft(val id: String, val title: String, val text: String, val type: 
 data class Project(val id: String, val name: String, val branch: String, val state: String, val since: Long, val error: String, val canRun: Boolean)
 data class Output(val id: String, val lines: List<String>, val at: Long)
 data class Talk(val id: String, val projectId: String, val project: String, val branch: String, val title: String, val state: String, val status: String,
-    val since: Long, val updated: Long, val mode: String, val model: String) { val busy get() = state == "working" || state == "asks" }
+    val since: Long, val updated: Long, val mode: String, val model: String, val link: String = "") { val busy get() = state == "working" || state == "asks" }
 data class Changed(val ref: String, val name: String, val folder: String, val added: Int, val removed: Int)
 data class Change(val id: String, val title: String, val files: Int, val list: List<Changed>, val added: Int, val removed: Int, val undone: Boolean)
 data class Option(val id: String, val title: String, val why: String)
@@ -68,7 +70,8 @@ class Content(val key: String, val kind: String, val changed: Long, val text: St
 data class Review(val who: String, val state: String)
 data class Pull(val key: String, val repo: String, val number: Int, val title: String, val from: String, val into: String, val personId: String, val who: String,
     val draft: Boolean, val state: String, val checks: String, val conflicts: Boolean, val reviews: List<Review>, val added: Int, val removed: Int, val updated: Long,
-    val forMe: Boolean, val mine: Boolean, val merges: List<String>, val head: String)
+    val forMe: Boolean, val mine: Boolean, val merges: List<String>, val head: String,
+    val hidden: Boolean = false, val methods: List<Method> = emptyList(), val method: String = "", val run: MergeRun? = null)
 data class PullText(val key: String, val summary: String, val files: List<Changed>)
 data class Line(val kind: Char, val old: Int, val new: Int, val text: String)
 data class Hunk(val head: String, val lines: List<Line>)
@@ -93,7 +96,13 @@ private fun read(t: String, k: String, d: JSONObject): Any? = when (t) {
     "card" -> Card(k, d.words("title", 300), d.line("why", 600), d.str("issueKey", 60), d.str("personId"), d.str("reply", 8000))
     "activity" -> Activity(k, d.str("issueKey", 60), d.words("title", 300), d.str("personId"), d.str("who", 100), d.line("text", 600), d.time("at"))
     "issue" -> Issue(k, d.words("title", 400).ifEmpty { k }, d.str("type", 60), d.str("typeKind", 10), d.str("status", 60), d.str("statusKind", 10), d.str("personId"),
-        d.str("priority", 40), d.day("due"), d.time("updated"), d.str("project", 60).ifEmpty { k.substringBeforeLast('-') })
+        d.str("priority", 40), d.day("due"), d.time("updated"), d.str("project", 60).ifEmpty { k.substringBeforeLast('-') },
+        d.optJSONObject("epic")?.let(::epic)?.takeIf { it.id.isNotEmpty() }, d.str("category", 20).lowercase(), d.optDouble("stage", -1.0).takeIf { it.isFinite() } ?: -1.0, d.time("statusSince"))
+    "board" -> Board(d.objects("views", 100).map(::view).filter { it.id.isNotEmpty() }.distinctBy { it.id }, d.str("view", 100), d.strings("team", 500, 200), d.members("groups", "people"), d.objects("statuses", 200).map { Stage(it.str("name", 60), it.str("kind", 10), it.str("category", 20).lowercase(), it.optDouble("stage", 0.0)) }.filter { it.name.isNotEmpty() }.distinctBy { it.name },
+        d.members("statusFilters", "statuses"), d.strings("types", 100, 60).distinct(), d.strings("priorities", 30, 40).distinct(), d.objects("epics", 500).map(::epic).filter { it.id.isNotEmpty() }.distinctBy { it.id })
+    "boardFound" -> Found(k, d.strings("keys", 1000, 60), d.optBoolean("more"), d.time("at"))
+    "link" -> Linked(k, d.str("name", 100).ifEmpty { "Project" }, d.strings("projects", 50, 300))
+    "prBoard" -> PullBoard(d.objects("views", 100).map { PullView(it.str("id", 100), it.str("name", 100), it.str("kind", 20), it.strings("keys", 500, 300), it.optBoolean("more")) }.filter { it.id.isNotEmpty() && it.name.isNotEmpty() }.distinctBy { it.id })
     "issueText" -> IssueText(k, d.str("text", LONG), d.objects("moves", 60).map { Move(it.str("id"), it.str("name", 80), it.str("to", 80), it.str("kind", 10)) }.filter { it.id.isNotEmpty() }, d.pictures())
     "comment" -> Comment(k, d.str("issueKey", 60).ifEmpty { k.substringBeforeLast('/') }, d.str("personId"), d.str("who", 100), d.time("at"), d.str("text", LONG), d.pictures())
     "picture" -> Picture(k, d.str("mime", 60), d.optInt("w"), d.optInt("h"), d.str("data", Int.MAX_VALUE))
@@ -101,7 +110,7 @@ private fun read(t: String, k: String, d: JSONObject): Any? = when (t) {
     "project" -> Project(k, d.str("name", 100).ifEmpty { k }, d.str("branch", 200), d.str("state", 10), d.time("since"), d.str("error", 600), d.optBoolean("canRun", true))
     "output" -> Output(k, d.strings("lines", 400, 4000, keepEmpty = true), d.time("at"))
     "thread" -> Talk(k, d.str("projectId"), d.str("project", 100), d.str("branch", 200), d.line("title", 300).ifEmpty { "Chat" }, d.str("state", 10), d.line("status", 300),
-        d.time("since"), d.time("updated"), d.str("mode", 40), d.str("model"))
+        d.time("since"), d.time("updated"), d.str("mode", 40), d.str("model"), d.str("link", 100))
     "turn" -> Turn(k, d.str("threadId").ifEmpty { k.substringBeforeLast('/') }, if (d.has("n")) d.optInt("n") else k.substringAfterLast('/').toIntOrNull() ?: 0, d.str("by", 10) == "me", d.str("text", LONG),
         d.time("at"), d.steps(), d.optInt("seconds"), d.objects("changes", 100).map(::change).filter { it.id.isNotEmpty() }, d.optJSONObject("ask")?.let(::question), d.optBoolean("done", true), d.str("error", 1000), d.docs(100))
     "files" -> Docs(k, d.docs(500), d.optBoolean("more"))
@@ -110,7 +119,9 @@ private fun read(t: String, k: String, d: JSONObject): Any? = when (t) {
     "pr" -> Pull(k, d.str("repo", 200).ifEmpty { k.substringBeforeLast('#') }, if (d.has("number")) d.optInt("number") else k.substringAfterLast('#').toIntOrNull() ?: 0, d.str("title", 400), d.str("from", 200), d.str("into", 200),
         d.str("personId"), d.str("who", 100), d.optBoolean("draft"), d.str("state", 10), d.str("checks", 10), d.optBoolean("conflicts"),
         d.objects("reviews", 30).map { Review(it.str("who", 100), it.str("state", 40).lowercase()) }, d.optInt("added"), d.optInt("removed"), d.time("updated"), d.optBoolean("forMe"), d.optBoolean("mine"),
-        d.strings("merges", 5, 20), d.str("head", 100))
+        d.strings("merges", 5, 20), d.str("head", 100), d.optBoolean("hidden"),
+        d.objects("methods", 50).map { m -> Method(m.str("id", 300), m.str("name", 100).ifEmpty { "Command" }, m.str("kind", 20) == "command", m.objects("inputs", 20).map { Typed(it.str("id", 100), it.str("label", 100), it.strings("options", 200, 200)) }.filter { it.id.isNotEmpty() }) }.filter { it.id.isNotEmpty() }.distinctBy { it.id },
+        d.str("method", 300), d.optJSONObject("run")?.let { MergeRun(it.str("id", 100), it.str("name", 100).ifEmpty { "Command" }, it.str("state", 10), it.time("since"), it.strings("steps", 20, 300), it.str("text", 1000), it.str("threadId")) }?.takeIf { it.id.isNotEmpty() })
     "prText" -> PullText(k, d.str("summary", LONG), d.objects("files", 500).map(::changed).filter { it.ref.isNotEmpty() })
     "diff" -> Diff(k, d.str("name", 400), d.objects("hunks", 500).map { h -> Hunk(h.str("head", 400), h.optJSONArray("lines").list(5000) { a, i -> a.optJSONArray(i)?.let(::line) }) }, d.optBoolean("cut"))
     "chat" -> Chat(k, d.str("name", 200), d.optBoolean("group"), d.strings("personIds", 200, 200), d.line("last", 500), d.str("lastWho", 200), d.time("at"), d.opt("unread").let { it == true || it is Number && it.toInt() > 0 })
@@ -127,6 +138,10 @@ private const val LONG = 60_000
 private val docRef = Regex("[A-Za-z0-9_-]{1,64}")
 private fun JSONObject.docs(most: Int) = objects("files", most).map { o -> Doc(o.str("ref", 100), Markdown.clean(o.str("name", 300)), Markdown.clean(o.str("folder", 500)), o.str("kind", 20).takeIf { it in listOf("design", "picture", "markdown", "code") } ?: "other", o.optLong("size"), o.str("how", 20).ifEmpty { "named" }, o.optInt("added"), o.optInt("removed"), o.str("diff", 100),
     o.objects("says", 20).map { it.str("text", 1000) to it.optInt("line").coerceAtLeast(0) }.filter { it.first.isNotBlank() }) }.filter { docRef.matches(it.ref) && it.name.isNotEmpty() }
+private fun epic(o: JSONObject) = Choice(o.str("key", 60), o.str("name", 300))
+internal fun view(o: JSONObject): View { val f = o.optJSONObject("filters") ?: JSONObject(); return View(o.str("id", 100), o.str("name", 100), o.strings("types", 100, 60), o.strings("statuses", 200, 60), o.strings("people", 500, 200), f.strings("priorities", 30, 40), f.str("due", 10), f.objects("epics", 100).map(::epic).filter { it.id.isNotEmpty() }, f.str("updated", 5),
+    o.str("groupBy", 10).takeIf { g -> Views.GROUPS.any { it.first == g } } ?: "users", o.str("sort", 10).takeIf { x -> Views.SORTS.any { it.first == x } } ?: "updated") }
+private fun JSONObject.members(name: String, of: String) = objects(name, 100).map { Members(it.str("name", 100), it.strings(of, 500, 200)) }.filter { it.name.isNotEmpty() && it.of.isNotEmpty() }
 private fun changed(o: JSONObject) = Changed(o.str("ref", 500), o.str("name", 300), o.str("folder", 500), o.optInt("added"), o.optInt("removed"))
 private fun change(o: JSONObject): Change {
     val list = o.objects("files", 200).map(::changed).filter { it.ref.isNotEmpty() }

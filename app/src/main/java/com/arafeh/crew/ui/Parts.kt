@@ -47,6 +47,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -109,15 +110,16 @@ fun style(size: Float, color: Color, weight: FontWeight = FontWeight.Normal, hei
 @Composable fun Word(text: String, color: Color, modifier: Modifier = Modifier) =
     Box(modifier.heightIn(min = 24.dp).clip(CircleShape).background(look.soft(color)).padding(horizontal = 9.dp, vertical = 3.dp), Alignment.Center) { Say(text, 12f, color, Semi, 1) }
 
-@Composable fun Chip(text: String, on: Boolean, mark: String? = null, act: () -> Unit) =
+@Composable fun Chip(text: String, on: Boolean, mark: String? = null, icon: Icon? = null, act: () -> Unit) =
     Box(Modifier.heightIn(min = 48.dp).clickable(remember { MutableInteractionSource() }, null, onClick = act, role = Role.Tab).semantics { selected = on }, Alignment.Center) {
         Row(Modifier.heightIn(min = 34.dp).clip(CircleShape).background(if (on) look.card2 else look.page).border(BorderStroke(1.dp, if (on) look.card2 else look.line), CircleShape).padding(horizontal = 13.dp), verticalAlignment = Alignment.CenterVertically) {
             if (mark != null) { Mark(mark, 9.dp, null); Spacer(Modifier.width(7.dp)) }
+            if (icon != null) { Sign(icon, 15f, if (on) look.accentText else look.quiet); Spacer(Modifier.width(7.dp)) }
             Say(text, 13f, if (on) look.text else look.quiet, if (on) Semi else FontWeight.Medium, 1)
         }
     }
-@Composable fun Chips(of: List<Pair<String, String>>, now: String, marks: Map<String, String> = emptyMap(), pick: (String) -> Unit) =
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) { of.forEach { (id, name) -> key(id) { Chip(name, id == now, marks[id]) { pick(id) } } } }
+@Composable fun Chips(of: List<Pair<String, String>>, now: String, marks: Map<String, String> = emptyMap(), icons: Map<String, Icon> = emptyMap(), pick: (String) -> Unit) =
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) { of.forEach { (id, name) -> key(id) { Chip(name, id == now, marks[id], icons[id]) { pick(id) } } } }
 
 @Composable fun Panel(modifier: Modifier = Modifier, round: Dp = 16.dp, border: Boolean = false, act: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
     val shape = RoundedCornerShape(round)
@@ -168,12 +170,12 @@ fun stateName(state: String) = when (state) { "in" -> "Online"; "break" -> "On b
     Spacer(Modifier.width(4.dp))
 }
 /** The top of a tab. */
-@Composable fun Head(title: String, find: MutableState<String?>? = null) {
+@Composable fun Head(title: String, find: MutableState<String?>? = null, end: @Composable () -> Unit = {}) {
     if (find?.value != null) return Finder(find)
     val s = shell; val w = s.world
     Top {
         Say(title, 26f, weight = Bold, lines = 1, modifier = Modifier.weight(1f).padding(start = 20.dp).semantics { heading() })
-        if (find != null) IconButton(Icon.Find, "Search", look.quiet, 23f) { find.value = "" }
+        end(); if (find != null) IconButton(Icon.Find, "Search", look.quiet, 23f) { find.value = "" }
         Box(Modifier.padding(end = 10.dp).size(56.dp, 48.dp).tap(CircleShape, "Account") { s.go(Route("account")) }, Alignment.Center) {
             Box { Face(w.me?.name ?: w.account, w.myId, 34.dp)
                 Box(Modifier.align(Alignment.BottomEnd).offset(4.dp, 4.dp).clip(CircleShape).background(look.page).padding(2.dp).size(10.dp).clip(CircleShape).background(if (w.asOf == null && w.pc != null) look.ok else look.faint)) }
@@ -239,6 +241,14 @@ fun stateName(state: String) = when (state) { "in" -> "Online"; "break" -> "On b
         if (lead != null) { lead(); Spacer(Modifier.width(14.dp)) }
         Column(Modifier.weight(1f)) { Say(name, 16f, weight = if (on) Semi else FontWeight.Medium, lines = 1); if (!sub.isNullOrEmpty()) Say(sub, 13f, look.quiet, lines = 1) }
         if (on) Sign(Icon.Check, 22f, look.accentText)
+    }
+/** One row of a sheet where several can be chosen. */
+@Composable fun TickRow(name: String, on: Boolean, dot: Color? = null, sub: String? = null, lead: (@Composable () -> Unit)? = null, act: () -> Unit) =
+    Row(Modifier.fillMaxWidth().heightIn(min = 54.dp).tap(role = Role.Checkbox, act = act).semantics { toggleableState = if (on) androidx.compose.ui.state.ToggleableState.On else androidx.compose.ui.state.ToggleableState.Off }.padding(horizontal = 24.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (dot != null) { Box(Modifier.padding(horizontal = 4.dp).size(12.dp).clip(CircleShape).background(dot)); Spacer(Modifier.width(12.dp)) }
+        if (lead != null) { lead(); Spacer(Modifier.width(14.dp)) }
+        Column(Modifier.weight(1f).padding(end = 12.dp)) { Say(name, 16f, weight = if (on) Semi else FontWeight.Medium, lines = 2); if (!sub.isNullOrEmpty()) Say(sub, 13f, look.quiet, lines = 1) }
+        Box(Modifier.size(24.dp).clip(RoundedCornerShape(7.dp)).then(if (on) Modifier.background(look.accent) else Modifier.border(1.5.dp, look.faint, RoundedCornerShape(7.dp))), Alignment.Center) { if (on) Sign(Icon.Check, 16f, look.onAccent) }
     }
 /** Before a step that can't be taken back: asked once. */
 @Composable fun Sure(title: String, text: String?, yes: String, close: () -> Unit, act: () -> Unit) = Sheet(title, close) {
