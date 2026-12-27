@@ -221,7 +221,149 @@ class FakeLink(val context: Context, private val listener: CloudListener) : Link
         fun meet(id: String, title: String, from: Long, long: Long, by: String, answer: String, vararg more: Pair<String, Any?>) = put("meeting", id, "title" to title, "from" to from, "to" to from + long * min, "allDay" to false, "by" to by, "people" to 4, "place" to "Teams meeting", "join" to "https://teams.microsoft.com/l/meetup-join/19%3ameeting_made_up", "answer" to answer).also { more.forEach { (k, v) -> records["meeting" to id]!!.put(k, v) } }
         meet("m1", "Daily standup", at(0, 9, 0), 30, "Shop team", "accepted"); meet("m2", "Release planning", now + 12 * min, 45, "Maya Stone", "accepted"); meet("m3", "Design review", at(0, 14, 0), 60, "Lina Berg", "accepted"); meet("m4", "Interview", at(0, 14, 30), 60, "Yara Cole", "none", "people" to 3, "text" to "Second round with a backend developer. Notes from the first round are in the file."); meet("m5", "One to one with Omar", at(0, 15, 45), 45, "", "organizer")
         meet("m6", "Daily standup", at(1, 9, 0), 30, "Shop team", "accepted"); meet("m7", "Budget", at(1, 11, 0), 60, "Yara Cole", "none", "cancelled" to true); meet("m8", "Retro", at(-1, 13, 0), 60, "Maya Stone", "accepted"); meet("m9", "Release day", at(3, 0, 0), 1440, "Maya Stone", "accepted", "allDay" to true)
+        issue(230, "Everything a ticket can hold", "bug", 1, "sam"); put("issueText", "SHOP-230", "text" to EVERYTHING, "moves" to moveList(), "pictures" to JSONArray(listOf(o("ref" to "pic1", "name" to "Checkout", "w" to 320, "h" to 205), o("ref" to "pic2", "name" to "In the app", "w" to 220, "h" to 220), o("ref" to "pic3", "name" to "", "w" to 320, "h" to 205))))
+        put("comment", "SHOP-230/1", "issueKey" to "SHOP-230", "personId" to "omar", "who" to "Omar Haddad", "at" to now - hour, "text" to "**Tried it**: :white_check_mark: on *.py files\nsecond line\n\n:::panel warning\nNot on Safari\n:::\n\n- [x] web\n- [ ] app\n\n[file: log.txt]")
+        put("card", "c5", "title" to "Everything a ticket can hold", "why" to ":::crew callout tone=\"warn\"\nOmar **asked** you `twice` :question:\n:::", "issueKey" to "SHOP-230", "personId" to "omar")
         // Things a newer or a broken PC could send.
         records["hologram" to "x"] = o("shine" to 3); records["issue" to "SHOP-1"] = o("statusKind" to 7, "due" to "soon", "title" to JSONObject.NULL, "status" to "Odd"); records["turn" to "t9/x"] = o("steps" to "none", "changes" to 5)
     }
 }
+
+private val EVERYTHING = """## What it is about
+
+The **total** goes _up_ with two coupons, ++always++ on the ~~web~~ shop. @Omar Haddad saw it in SHOP-207 first, see [the notes](https://example.com/notes_(1)) and https://demo.example/browse/SHOP-198 for more :warning:. Run `cart.recount()` after it.
+
+:::crew callout tone="warn" title="Read first"
+The old total stays in the **receipt**.
+
+Nothing to move.
+:::
+
+:::crew callout tone="decision"
+The bigger coupon wins.
+:::
+
+:::crew parts
+- Cart — keeps the items
+- Checkout — works out the total, with [image: Checkout] beside it
+:::
+
+:::crew steps
+1. Take the discount — from the items, not from the shipping
+2. Add the shipping
+:::
+
+:::crew checklist title="Done when"
+
+- [x] Both orders give one total
+- [ ] A test covers it, with a longer line that has to go on under its own beginning
+:::
+
+:::crew scope
+in: The web shop
+in: The app
+out: Old receipts
+:::
+
+:::crew files
+shop_backend: shop/checkout/totals.py - the sum
+tests/checkout/test_totals.py
+:::
+
+:::crew api
+GET /api/cart/{id} - with its total
+POST /api/cart/{id}/coupon
+DELETE /api/cart/{id}/coupon/{code}
+:::
+
+:::crew repro env="staging, Chrome"
+1. Put two things in the cart
+2. Use SAVE10, then FREESHIP
+expected: 108.00
+actual: 118.00
+:::
+
+:::crew compare left="Today" right="After it"
+left: shipping first
+right: discount first
+right: one rule for all
+:::
+
+:::crew links
+SHOP-207 - the same cart
+SHOP-198 — waits for this
+:::
+
+:::crew timeline
+Monday: fix it
+:::
+
+Where it happens
+
+- Web
+  - Safari
+    1. new
+    2. old
+  - Chrome, `v140` and later
+- App[image: In the app]
+- Till
+
+1. One
+2. Two
+
+- [ ] Open one
+- [x] Done one
+
+| **Case** | Before | After | Seen by |
+| --- | --- | --- | --- |
+| Two coupons | 118.00 | **108.00** | @Omar Haddad on the staging shop, twice |
+| A \| B | `x` | - one - two | |
+
+:::panel info
+An info panel with a list:
+
+- first
+- second
+:::
+
+:::panel success
+It works
+:::
+
+:::panel error
+It broke
+:::
+
+:::panel note
+A note
+:::
+
+:::expand How it was before
+Hidden words with
+
+:::panel warning
+a panel in it
+:::
+
+[image: Checkout]
+:::
+
+> Said by a customer
+>
+> - twice
+
+```python
+def total(order):
+    return items(order) - discount(order) + shipping(order)  # one long line
+```
+
+[file: plan.pdf]
+[file: numbers.xlsx]
+
+[image]
+
+[image: gone.png]
+
+---
+
+​Last words.￼"""

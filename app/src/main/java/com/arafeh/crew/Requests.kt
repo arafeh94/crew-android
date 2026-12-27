@@ -120,7 +120,7 @@ class Overlay(all: Collection<Request>, private val now: Long, private val recei
     /** Answered or read here. */
     fun chat(c: Chat) = on("chat|${c.id}").fold(c) { at, r -> when (r.act) {
         Act.ChatRead -> if (c.at <= r.madeAt) at.copy(unread = false) else at
-        Act.ChatSend -> at.copy(last = r.arg("text").ifEmpty { "Sent a picture" }, lastWho = ME, at = r.madeAt, unread = false)
+        Act.ChatSend -> at.copy(last = Markdown.line(r.arg("text"), 500).ifEmpty { "Sent a picture" }, lastWho = ME, at = r.madeAt, unread = false)
         else -> at
     } }
     fun talk(t: Talk) = on("thread|${t.id}").fold(t) { at, r -> when (r.act) {

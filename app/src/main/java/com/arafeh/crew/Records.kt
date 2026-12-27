@@ -81,9 +81,9 @@ private fun read(t: String, k: String, d: JSONObject): Any? = when (t) {
         d.objects("models", 100).map { Choice(it.str("id"), it.str("name", 100)) }.filter { it.id.isNotEmpty() }, d.str("model"), d.str("mode", 40))
     "person" -> Person(k, d.str("name", 100).ifEmpty { "?" }, d.str("state", 10).takeIf { it == "in" || it == "break" || it.isEmpty() } ?: "out", d.time("since"), d.str("place", 100), d.optBoolean("canChat"))
     "jira" -> Jira(k, d.str("name", 100).ifEmpty { k }, d.objects("types", 50).map { Choice(it.str("id"), it.str("name", 60)) }.filter { it.name.isNotEmpty() })
-    "card" -> Card(k, d.str("title", 300), d.str("why", 600), d.str("issueKey", 60), d.str("personId"), d.str("reply", 8000))
-    "activity" -> Activity(k, d.str("issueKey", 60), d.str("title", 300), d.str("personId"), d.str("who", 100), d.str("text", 600), d.time("at"))
-    "issue" -> Issue(k, d.str("title", 400).ifEmpty { k }, d.str("type", 60), d.str("typeKind", 10), d.str("status", 60), d.str("statusKind", 10), d.str("personId"),
+    "card" -> Card(k, d.words("title", 300), d.line("why", 600), d.str("issueKey", 60), d.str("personId"), d.str("reply", 8000))
+    "activity" -> Activity(k, d.str("issueKey", 60), d.words("title", 300), d.str("personId"), d.str("who", 100), d.line("text", 600), d.time("at"))
+    "issue" -> Issue(k, d.words("title", 400).ifEmpty { k }, d.str("type", 60), d.str("typeKind", 10), d.str("status", 60), d.str("statusKind", 10), d.str("personId"),
         d.str("priority", 40), d.day("due"), d.time("updated"), d.str("project", 60).ifEmpty { k.substringBeforeLast('-') })
     "issueText" -> IssueText(k, d.str("text", LONG), d.objects("moves", 60).map { Move(it.str("id"), it.str("name", 80), it.str("to", 80), it.str("kind", 10)) }.filter { it.id.isNotEmpty() }, d.pictures())
     "comment" -> Comment(k, d.str("issueKey", 60).ifEmpty { k.substringBeforeLast('/') }, d.str("personId"), d.str("who", 100), d.time("at"), d.str("text", LONG), d.pictures())
@@ -91,7 +91,7 @@ private fun read(t: String, k: String, d: JSONObject): Any? = when (t) {
     "draft" -> Draft(k, d.str("title", 400), d.str("text", LONG), d.str("type", 60), d.str("project", 60), d.str("personId"), d.str("priority", 40))
     "project" -> Project(k, d.str("name", 100).ifEmpty { k }, d.str("branch", 200), d.str("state", 10), d.time("since"), d.str("error", 600), d.optBoolean("canRun", true))
     "output" -> Output(k, d.strings("lines", 400, 4000, keepEmpty = true), d.time("at"))
-    "thread" -> Talk(k, d.str("projectId"), d.str("project", 100), d.str("branch", 200), d.str("title", 300).ifEmpty { "Chat" }, d.str("state", 10), d.str("status", 300),
+    "thread" -> Talk(k, d.str("projectId"), d.str("project", 100), d.str("branch", 200), d.line("title", 300).ifEmpty { "Chat" }, d.str("state", 10), d.line("status", 300),
         d.time("since"), d.time("updated"), d.str("mode", 40), d.str("model"))
     "turn" -> Turn(k, d.str("threadId").ifEmpty { k.substringBeforeLast('/') }, if (d.has("n")) d.optInt("n") else k.substringAfterLast('/').toIntOrNull() ?: 0, d.str("by", 10) == "me", d.str("text", LONG),
         d.time("at"), d.steps(), d.optInt("seconds"), d.objects("changes", 100).map(::change).filter { it.id.isNotEmpty() }, d.optJSONObject("ask")?.let(::question), d.optBoolean("done", true), d.str("error", 1000))
@@ -101,7 +101,7 @@ private fun read(t: String, k: String, d: JSONObject): Any? = when (t) {
         d.strings("merges", 5, 20), d.str("head", 100))
     "prText" -> PullText(k, d.str("summary", LONG), d.objects("files", 500).map(::changed).filter { it.ref.isNotEmpty() })
     "diff" -> Diff(k, d.str("name", 400), d.objects("hunks", 500).map { h -> Hunk(h.str("head", 400), h.optJSONArray("lines").list(5000) { a, i -> a.optJSONArray(i)?.let(::line) }) }, d.optBoolean("cut"))
-    "chat" -> Chat(k, d.str("name", 200), d.optBoolean("group"), d.strings("personIds", 200, 200), d.str("last", 500), d.str("lastWho", 200), d.time("at"), d.opt("unread").let { it == true || it is Number && it.toInt() > 0 })
+    "chat" -> Chat(k, d.str("name", 200), d.optBoolean("group"), d.strings("personIds", 200, 200), d.line("last", 500), d.str("lastWho", 200), d.time("at"), d.opt("unread").let { it == true || it is Number && it.toInt() > 0 })
     "message" -> Message(k, d.str("chatId").ifEmpty { k.substringBeforeLast('/') }, d.str("personId"), d.str("who", 100), d.optBoolean("mine"), d.time("at"), d.str("text", LONG),
         d.pictures(), d.optJSONArray("files").list(20) { a, i -> (a.optJSONObject(i)?.str("name", 200) ?: a.optString(i).take(200)).ifEmpty { null } }, d.strings("issueKeys", 10, 60), d.str("requestId"))
     "meeting" -> Meeting(k, d.str("title", 300).ifEmpty { "Meeting" }, d.time("from"), d.time("to").coerceAtLeast(d.time("from")), d.optBoolean("allDay"), d.str("by", 100),
@@ -132,23 +132,13 @@ private fun JSONObject.pictures() = optJSONArray("pictures").list(30) { a, i ->
 
 /** The text of a field, "" when it isn't there; numbers count as text. Never longer than [max]. */
 internal fun JSONObject?.str(name: String, max: Int = 300): String = when (val v = this?.opt(name)) { is String -> v.take(max); is Number -> v.toString(); else -> "" }
+/** A name or a title: as written, without what can't be seen. */
+private fun JSONObject.words(name: String, max: Int) = Markdown.clean(str(name, max))
+/** A text shown as one line: without its marks. */
+private fun JSONObject.line(name: String, max: Int) = Markdown.line(str(name, 4000), max)
 internal fun JSONObject?.time(name: String): Long = this?.optLong(name)?.takeIf { it in 0..32_503_680_000_000 } ?: 0
 /** A day: milliseconds, or "2026-12-30" as Jira writes it. */
 private fun JSONObject.day(name: String): Long = (opt(name) as? String)?.let { s -> try { LocalDate.parse(s.take(10)).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli() } catch (_: Exception) { null } } ?: time(name)
 private fun JSONObject.strings(name: String, most: Int, max: Int, keepEmpty: Boolean = false) = optJSONArray(name).list(most) { a, i -> (if (a.isNull(i)) "" else a.optString(i).take(max)).takeIf { keepEmpty || it.isNotEmpty() } }
 private fun JSONObject.objects(name: String, most: Int) = optJSONArray(name).list(most) { a, i -> a.optJSONObject(i) }
 private fun <T : Any> JSONArray?.list(most: Int, read: (JSONArray, Int) -> T?): List<T> = if (this == null) emptyList() else (0 until minOf(length(), most)).mapNotNull { read(this, it) }
-
-private val image = Regex("\\[image(?::\\s*([^\\]\\n]+))?]")
-/** The text with its pictures where they belong: each part is words or pictures. What has no place comes last; a mark without its picture is left out. */
-fun placed(text: String, pictures: List<Pic>): List<Pair<String, List<Pic>>> {
-    val left = pictures.toMutableList(); val named = image.findAll(text).map { it.groupValues[1].trim().lowercase() }.filter { it.isNotEmpty() }.toSet()
-    val out = ArrayList<Pair<String, List<Pic>>>(); var from = 0
-    fun put(words: String, pics: List<Pic>) { val last = out.lastOrNull(); if (words.isBlank() && last != null) out[out.lastIndex] = last.first to last.second + pics else out += words.trim('\n') to pics }
-    for (m in image.findAll(text)) {
-        val name = m.groupValues[1].trim(); val p = left.find { if (name.isEmpty()) it.name.lowercase() !in named else it.name.equals(name, true) }
-        if (p != null) left.remove(p)
-        put(text.substring(from, m.range.first), listOfNotNull(p)); from = m.range.last + 1
-    }
-    put(text.substring(from), left); return out.filter { it.first.isNotBlank() || it.second.isNotEmpty() }
-}
