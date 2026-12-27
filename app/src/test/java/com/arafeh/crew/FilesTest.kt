@@ -12,6 +12,11 @@ class FilesTest {
     private fun turn(files: String) = read("turn", "t1/2", """{"threadId":"t1","n":2,"by":"claude","files":$files}""") as Turn
     private fun spans(text: String, names: Map<String, FileAt>) = Markdown.parse(text, emptyList(), Known(files = names)).flatMap { when (it) { is Block.Text -> it.spans; is Block.Item -> it.spans; else -> emptyList() } }
 
+    @Test fun a_document_says_what_it_is() {
+        val f = turn("""[{"ref":"a","name":"x.pdf","kind":"design","format":"pdf","how":"made"},{"ref":"b","name":"y.odd","kind":"design","format":"slides","how":"made"},{"ref":"c","name":"z.figcraft","kind":"design","how":"made"}]""").files; assertEquals(listOf("pdf", "", ""), f.map { it.format }); assertEquals(listOf("design", "design", "design"), f.map { it.kind })
+        val c = read("file", "a", """{"kind":"design","format":"pdf","page":1,"pages":[{"name":"","w":400,"h":620}],"morePages":true,"grid":{"cols":[],"rows":[]}}""") as Content; assertTrue(c.morePages); assertEquals(1, c.pages.size)
+    }
+
     @Test fun every_way_to_write_a_file_is_a_link_and_nothing_else_is() {
         val names = turn("""[{"ref":"a","name":"split.figcraft","folder":"tests","kind":"design","how":"made","says":[{"text":"tests/split.figcraft"}]},{"ref":"b","name":"api.ts","folder":"src","kind":"code","how":"named","says":[{"text":"src/api.ts:142","line":142},{"text":"src/api.ts#L9","line":9}]}]""").names
         val all = spans("- `tests/split.figcraft`\n- [the split one](tests/split.figcraft)\n- tests/split.figcraft, and `src/api.ts:142`\n- [here](src/api.ts#L9)\n- `src/other.ts` and tests/nothing.py and [web](https://example.com/src/api.ts)", names)

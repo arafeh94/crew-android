@@ -11,6 +11,7 @@ import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -41,9 +42,9 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import kotlin.math.abs
 
-private fun icon(d: Doc) = when (d.kind) { "design" -> Icon.Aim; "picture" -> Icon.Photo; "markdown" -> Icon.List; "code" -> Icon.Code; else -> Icon.File }
-private fun kindName(d: Doc) = when (d.kind) { "design" -> "Design"; "picture" -> "Picture"; "markdown" -> "Text"; "code" -> d.name.substringAfterLast('.', "").uppercase().takeIf { it.length in 1..5 } ?: "Text"; else -> "File" }
-@Composable private fun Kind(d: Doc, size: Float = 21f) = Sign(icon(d), size, if (d.kind == "design" || d.kind == "picture") look.info else look.quiet)
+private fun icon(d: Doc) = if (d.format.isNotEmpty()) Icon.File else when (d.kind) { "design" -> Icon.Aim; "picture" -> Icon.Photo; "markdown" -> Icon.List; "code" -> Icon.Code; else -> Icon.File }
+private fun kindName(d: Doc) = when (d.format) { "pdf" -> "PDF"; "word" -> "Word"; "sheet" -> "Excel"; else -> null } ?: when (d.kind) { "design" -> "Design"; "picture" -> "Picture"; "markdown" -> "Text"; "code" -> d.name.substringAfterLast('.', "").uppercase().takeIf { it.length in 1..5 } ?: "Text"; else -> "File" }
+@Composable private fun Kind(d: Doc, size: Float = 21f) = Sign(icon(d), size, if (d.format.isEmpty() && (d.kind == "design" || d.kind == "picture")) look.info else look.quiet)
 private fun mine(d: Doc) = d.how == "made" || d.how == "changed"
 
 /** The files an answer made or changed. Only what the list says: nothing of a file is on the phone before it is opened. */
@@ -63,10 +64,10 @@ private fun mine(d: Doc) = d.how == "made" || d.how == "changed"
 
 @Composable fun FilesScreen(id: String) { val s = shell; val w = s.world; val (all, pc) = rememberDocs(id); val fetch = rememberFetch("files", id, pc != null)
     Column(Modifier.fillMaxSize()) { Bar("Files", w.talks[id]?.title)
-        LazyColumn(Modifier.weight(1f), keptList(all.isNotEmpty()), contentPadding = PaddingValues(top = 6.dp, bottom = 24.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding())) {
+        LazyColumn(Modifier.weight(1f).appears(all.isNotEmpty()), keptList(all.isNotEmpty()), contentPadding = PaddingValues(top = 6.dp, bottom = 24.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding())) {
             if (all.isEmpty()) item("none") { if (pc != null) Nothing("No files yet", icon = Icon.File) else Missing(fetch, "files", id) { Spacer(Modifier.height(8.dp)); BoneList(5, tall = 68.dp) } }
             listOf("Made" to all.filter { it.how == "made" }, "Changed" to all.filter { it.how == "changed" }).forEach { (name, list) -> if (list.isNotEmpty()) {
-                item("part $name") { Section(name) }
+                item("part $name") { Section(name, Modifier.animateItem()) }
                 itemsIndexed(list, { _, d -> d.ref }, { _, _ -> "file" }) { i, d -> Part(i == 0, i == list.lastIndex, 60.dp) { Row(Modifier.fillMaxWidth().heightIn(min = 68.dp).tap { s.go(Route("file", d.ref, "list|$id|0")) }.padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(44.dp).clip(RoundedCornerShape(10.dp)).background(look.card2), Alignment.Center) { Kind(d) }; Column(Modifier.weight(1f).padding(horizontal = 12.dp)) { Say(d.name, 15f, weight = FontWeight.Medium, lines = 1); if (d.folder.isNotEmpty()) Say(d.folder, 13f, look.faint, lines = 1) }
                     Counts(d.added, d.removed); Spacer(Modifier.width(9.dp)); Sign(Icon.Next, 16f, look.faint) } } }
@@ -96,7 +97,7 @@ private class Got(val content: Content?)
     Column(Modifier.fillMaxSize()) {
         Bar(d.name, d.folder, listOfNotNull(if (c != null && c.text.isNotEmpty()) "Copy the text" to { s.copy(c.text) } else null, "Copy the name" to { s.copy(listOf(d.folder, d.name).filter { it.isNotEmpty() }.joinToString("/")) }, if (seen && d.diff.isNotEmpty()) "Changes" to { s.go(Route("diffs", of, "=" + d.diff)) } else null,
             if (seen) "Ask about it" to { s.go(Route("talk", thread, ABOUT + d.ref)) } else null, if (d.kind != "other") "Get it again" to { s.crew.open("file", key, force = true, line = line) } else null))
-        Box(Modifier.weight(1f).fillMaxWidth()) { key(key) { when {
+        Box(Modifier.weight(1f).fillMaxWidth().then(key(key) { Modifier.appears(c != null) })) { key(key) { when {
             d.kind == "other" -> Nothing("It can't be shown here", icon = Icon.File, sub = "This kind of file opens on your PC.")
             seen -> Seen(d, c, first, page, { page = it }, fetch, key, if (all.size > 1) ({ to(n + it) }) else null)
             c == null -> Missing(fetch, "file", key) { Bones(Modifier.padding(20.dp), listOf(.5f, .8f, .7f, .9f, .4f, .75f, .6f, .85f)) }
@@ -123,12 +124,13 @@ private class Got(val content: Content?)
             val x = to.x - from.position.x; if (fingers == 1 && zoom == 1f && abs(x) > 72.dp.toPx() && abs(x) > 2 * abs(to.y - from.position.y)) go?.invoke(if (x < 0) 1 else -1) } }.transformable(hand, { zoom > 1f }), Alignment.Center) {
             val b = picture?.second; when {
                 b != null -> Image(b.asImageBitmap(), d.name, Modifier.fillMaxSize().padding(16.dp).graphicsLayer { scaleX = zoom; scaleY = zoom; translationX = pan.x; translationY = pan.y })
-                c == null || picture?.first !== c -> Missing(fetch, "file", key) { val wide = if (p != null && p.w > 0 && p.h > 0) (p.w.toFloat() / p.h).coerceIn(.5f, 3f) else 1.4f; Box(Modifier.padding(24.dp).fillMaxWidth(if (wide < 1) wide else 1f).aspectRatio(wide).shimmer(RoundedCornerShape(12.dp)).semantics { contentDescription = "Loading" }) }
+                c == null || picture?.first !== c -> Missing(fetch, "file", key) { val wide = if (p != null && p.w > 0 && p.h > 0) (p.w.toFloat() / p.h).coerceIn(.5f, 3f) else 1.4f; Box(Modifier.padding(24.dp).fillMaxWidth(if (wide < 1) wide else 1f).aspectRatio(wide).late().shimmer(RoundedCornerShape(12.dp)).semantics { contentDescription = "Loading" }) }
                 else -> Nothing("It can't be shown", icon = Icon.Photo) }
         }
-        if (p != null && (pages.size > 1 || p.name.isNotEmpty())) Column(Modifier.fillMaxWidth().padding(bottom = 12.dp), Arrangement.spacedBy(2.dp), Alignment.CenterHorizontally) {
-            if (p.name.isNotEmpty()) Say(p.name, 15f, weight = Semi, lines = 1, modifier = Modifier.padding(horizontal = 20.dp)); Say(listOf(if (p.w > 0) "${p.w} \u00d7 ${p.h}" else "", if (pages.size > 1) "page $page of ${pages.size}" else "").filter { it.isNotEmpty() }.joinToString(", "), 13f, look.quiet)
-            if (pages.size > 1) Row(Modifier.padding(top = 8.dp).horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) { pages.forEachIndexed { i, x -> val on = i + 1 == page; Box(Modifier.size(56.dp, 48.dp).semantics { selected = on; contentDescription = "Page ${i + 1}" + if (x.name.isEmpty()) "" else ", ${x.name}" }.tap(RoundedCornerShape(10.dp), role = Role.Tab) { pick(i + 1) }.background(if (on) look.card2 else look.card).border(1.dp, if (on) look.accentText else look.line, RoundedCornerShape(10.dp)), Alignment.Center) { Say("${i + 1}", 14f, if (on) look.text else look.quiet, Semi) } } }
+        if (p != null && (pages.size > 1 || p.name.isNotEmpty() || c?.morePages == true)) Column(Modifier.fillMaxWidth().padding(bottom = 12.dp), Arrangement.spacedBy(2.dp), Alignment.CenterHorizontally) {
+            if (p.name.isNotEmpty()) Say(p.name, 15f, weight = Semi, lines = 1, modifier = Modifier.padding(horizontal = 20.dp)); listOf(if (p.w > 0 && d.format.isEmpty()) "${p.w} \u00d7 ${p.h}" else "", if (pages.size > 1) "page $page of ${pages.size}" else "").filter { it.isNotEmpty() }.joinToString(", ").let { if (it.isNotEmpty()) Say(it, 13f, look.quiet) }
+            if (c?.morePages == true) Say("The rest is on your PC", 13f, look.faint)
+            if (pages.size > 1) { val strip = rememberLazyListState((page - 1).coerceAtLeast(0)); LazyRow(Modifier.padding(top = 8.dp), strip, PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) { itemsIndexed(pages, { i, _ -> i }) { i, x -> val on = i + 1 == page; Box(Modifier.size(56.dp, 48.dp).semantics { selected = on; contentDescription = "Page ${i + 1}" + if (x.name.isEmpty()) "" else ", ${x.name}" }.tap(RoundedCornerShape(10.dp), role = Role.Tab) { pick(i + 1) }.background(if (on) look.card2 else look.card).border(1.dp, if (on) look.accentText else look.line, RoundedCornerShape(10.dp)), Alignment.Center) { Say("${i + 1}", 14f, if (on) look.text else look.quiet, Semi) } } } }
         }
     }
 }
