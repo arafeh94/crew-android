@@ -46,7 +46,7 @@ private val pagesSaver = listSaver<androidx.compose.runtime.snapshots.SnapshotSt
 @Composable fun CrewScreens(crew: Crew, start: State<Route?>) {
     val state = crew.world.collectAsState(); val w = state.value; val context = LocalContext.current; val times = rememberTimes(context)
     var tab by rememberSaveable { mutableStateOf("inbox") }; val pages = rememberSaveable(saver = pagesSaver) { mutableStateListOf() }; val kept = rememberSaveableStateHolder(); var person by rememberSaveable { mutableStateOf(false) }
-    val s = remember(crew, times) { Shell(crew, state, times, context, { r -> if (pages.lastOrNull() != r) pages.add(r) }, { if (pages.isNotEmpty()) { kept.removeState("${pages.size - 1} ${pages.last().save()}"); pages.removeAt(pages.lastIndex) } }, { r -> if (pages.isNotEmpty()) pages[pages.lastIndex] = r else pages.add(r) }) }
+    val s = remember(crew, times) { Shell(crew, state, times, context, { r -> if (pages.lastOrNull() != r) pages.add(r) }, { if (pages.isNotEmpty()) { kept.removeState("${pages.size - 1} ${pages.last().save()}"); pages.removeAt(pages.lastIndex) } }, { r -> if (pages.isEmpty()) pages.add(r) else if (pages.last() != r) { kept.removeState("${pages.size - 1} ${pages.last().save()}"); pages[pages.lastIndex] = r } }) }
     LaunchedEffect(start.value) { start.value?.let { r -> pages.clear(); person = false; if (r.id.isEmpty() && r.more.isEmpty() && tabs.any { it.id == r.name }) tab = r.name else pages.add(r) } }
     CompositionLocalProvider(LocalShell provides s, LocalKnown provides rememberKnown(w)) { Box(Modifier.fillMaxSize().background(look.page)) {
         if (!w.signedIn) { LaunchedEffect(Unit) { pages.clear(); tab = "inbox" }; return@Box SignInScreen() }
