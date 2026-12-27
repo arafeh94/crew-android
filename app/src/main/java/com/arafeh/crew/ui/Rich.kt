@@ -53,7 +53,9 @@ import kotlin.math.roundToInt
 
 /** The people and projects of the team, for the names and keys inside a text. */
 val LocalKnown = staticCompositionLocalOf { Known() }
-@Composable fun rememberKnown(w: World): Known = remember(w.people, w.jira, w.issues) { Known(w.workers.flatMap { listOf(it.name, it.short) }.filter { it.length > 1 && it != "?" }.toSet(), w.jira.keys + w.issues.values.map { it.key.substringBeforeLast('-') }) }
+@Composable fun rememberKnown(s: Shell): Known { val was = remember { arrayOfNulls<Known>(1) }; val names by remember(s) { derivedStateOf { s.world.let { Triple(it.people, it.jira, it.issues) } } }
+    // The same one for as long as it says the same: everything on the screen is read with it.
+    return remember(names) { val w = s.world; Known(w.workers.flatMap { listOf(it.name, it.short) }.filter { it.length > 1 && it != "?" }.toSet(), w.jira.keys + w.issues.values.map { it.key.substringBeforeLast('-') }).let { n -> was[0]?.takeIf { it == n } ?: n.also { was[0] = it } } } }
 
 /** How a text is written: what its blocks have in common. */
 private class Pen(val size: Float, val height: Float, val color: Color, val weight: FontWeight, val open: (FileAt) -> Unit) { fun with(color: Color = this.color, weight: FontWeight = this.weight) = Pen(size, height, color, weight, open) }
@@ -61,8 +63,13 @@ private class Pen(val size: Float, val height: Float, val color: Color, val weig
 /** Every longer text of the app: a ticket, a comment, a chat, an answer. [files] are the names in it that [open] a file. */
 @Composable fun Rich(text: String, modifier: Modifier = Modifier, size: Float = 15f, height: Float = 22f, color: Color = look.text, weight: FontWeight = FontWeight.Normal, from: Source = Source.Answer, pictures: List<Pic> = emptyList(), files: Map<String, FileAt> = emptyMap(), open: (FileAt) -> Unit = {}) {
     val team = LocalKnown.current; val known = remember(team, files) { if (files.isEmpty()) team else team.copy(files = files) }
-    val blocks = remember(text, pictures, known, from) { Markdown.parse(text, pictures, known, from) }; val now by rememberUpdatedState(open); val pen = remember(size, height, color, weight) { Pen(size, height, color, weight) { now(it) } }
+    val blocks = remember(text, pictures, known, from) { Texts.read(text, pictures, known, from) }; val now by rememberUpdatedState(open); val pen = remember(size, height, color, weight) { Pen(size, height, color, weight) { now(it) } }
     SelectionContainer { Blocks(blocks, pen, modifier) }
+}
+/** One part of a text that is read already. */
+@Composable fun RichPart(b: Block, modifier: Modifier = Modifier, size: Float = 15f, height: Float = 22f, open: (FileAt) -> Unit = {}) {
+    val now by rememberUpdatedState(open); val color = look.text; val pen = remember(size, height, color) { Pen(size, height, color, FontWeight.Normal) { now(it) } }
+    SelectionContainer { Box(modifier.fillMaxWidth()) { One(b, pen) } }
 }
 @Composable private fun Blocks(all: List<Block>, pen: Pen, modifier: Modifier = Modifier) = Column(modifier, Arrangement.spacedBy(10.dp)) { all.forEach { One(it, pen) } }
 

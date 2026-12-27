@@ -51,7 +51,8 @@ data class Draft(val id: String, val title: String, val text: String, val type: 
 data class Project(val id: String, val name: String, val branch: String, val state: String, val since: Long, val error: String, val canRun: Boolean)
 data class Output(val id: String, val lines: List<String>, val at: Long)
 data class Talk(val id: String, val projectId: String, val project: String, val branch: String, val title: String, val state: String, val status: String,
-    val since: Long, val updated: Long, val mode: String, val model: String, val link: String = "") { val busy get() = state == "working" || state == "asks" }
+    val since: Long, val updated: Long, val mode: String, val model: String, val link: String = "") { val busy get() = state == "working" || state == "asks"
+    companion object { val EMPTY = Talk("", "", "", "", "", "", "", 0, 0, "", "") } }
 data class Changed(val ref: String, val name: String, val folder: String, val added: Int, val removed: Int)
 data class Change(val id: String, val title: String, val files: Int, val list: List<Changed>, val added: Int, val removed: Int, val undone: Boolean)
 data class Option(val id: String, val title: String, val why: String)

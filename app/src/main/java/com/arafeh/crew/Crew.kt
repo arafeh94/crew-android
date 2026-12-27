@@ -95,7 +95,7 @@ class Crew(internal val app: Context, makeLink: (Context, CloudListener) -> Link
         scope.launch { book.startRound(); requests.values.filter { it.step == Step.Waiting }.forEach(::put) }
         ping()
     }
-    override fun signedOut() { scope.launch { book.wipe(); base.values.forEach { it.clear() }; received.clear(); requests.clear(); publish(); touched.tryEmit("") }; main.post { Pictures.forget() } }
+    override fun signedOut() { scope.launch { book.wipe(); base.values.forEach { it.clear() }; received.clear(); requests.clear(); publish(); touched.tryEmit("") }; main.post { Pictures.forget(); Texts.forget(); Answers.forget() } }
     override fun status(status: CloudStatus) { scope.launch {
         if (status == CloudStatus.UpToDate && !link.firstTime) { val old = book.endRound(); old.forEach { (t, k) -> gone(t, k) } }
         publish()

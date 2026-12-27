@@ -5,7 +5,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
@@ -16,6 +15,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.arafeh.crew.*
+import kotlinx.coroutines.launch
 
 @Composable fun ChatsScreen(pickPerson: Boolean, picked: () -> Unit) { val s = shell; val w = s.world; val find = rememberFind(); val now = rememberNow(60_000); var part by rememberSaveable { mutableStateOf("all") }; val q = find.value.orEmpty().trim()
     val all = remember(w.chats, part, q) { w.chats.values.filter { c -> (q.isEmpty() || c.name.contains(q, true) || c.last.contains(q, true)) && when (part) { "unread" -> c.unread; "people" -> !c.group; "groups" -> c.group; else -> true } }.sortedByDescending { it.at } }
@@ -55,32 +55,34 @@ fun lastLine(c: Chat, w: World): String { val me = c.lastWho == Overlay.ME || c.
     // The first message to somebody makes the chat.
     if (id.isEmpty()) LaunchedEffect(w.chats, sent.size) { w.people[personId]?.let { chatWith(w, it) }?.takeIf { it.id.isNotEmpty() }?.let(s.replace) }
     LaunchedEffect(id, c?.unread, w.on) { if (c?.unread == true) s.send(Wishes.read(id)) }
-    val list = rememberLazyListState(); val oldest = messages.firstOrNull()?.at ?: 0
-    val top by remember { derivedStateOf { list.layoutInfo.let { i -> i.totalItemsCount > 20 && (i.visibleItemsInfo.lastOrNull()?.index ?: 0) >= i.totalItemsCount - 3 } } }
+    val reading = rememberReading(); val run = rememberCoroutineScope(); val oldest = messages.firstOrNull()?.at ?: 0
+    val top by remember { derivedStateOf { reading.list?.layoutInfo.let { i -> i != null && i.totalItemsCount > 20 && (i.visibleItemsInfo.lastOrNull()?.index ?: 0) >= i.totalItemsCount - 3 } } }
     var asked by remember(id) { mutableLongStateOf(0) }
     LaunchedEffect(top, oldest, w.on) { if (top && w.on && oldest > 0 && asked != oldest) { asked = oldest; s.crew.open("message", id, oldest) } }
     Column(Modifier.fillMaxSize()) {
         ChatBar(name, p.takeIf { !group }, c, group, now)
-        FollowEnd(list, messages.lastOrNull()?.id, sent.lastOrNull()?.id)
         // Newest first and upside down: it opens at the end, and stays there when a message comes.
-        val rows = remember(messages) { rowsOf(messages, s.times) }
-        LazyColumn(Modifier.weight(1f), list, PaddingValues(top = 10.dp, bottom = 10.dp), reverseLayout = true, verticalArrangement = Arrangement.Top) {
-            items(sent.asReversed(), { "sent " + it.id }) { r -> Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp), horizontalAlignment = Alignment.End) { if (r.args.has("picture")) Say("A picture", 13f, look.quiet, modifier = Modifier.padding(bottom = 4.dp)); if (r.arg("text").isNotEmpty()) Bubble(r.arg("text"), true); if (slow(r)) WaitLine(r) else Say("Sending", 12f, look.faint, modifier = Modifier.padding(top = 4.dp, end = 4.dp)) } }
-            items(rows.asReversed(), { it.key }, { it.kind }) { r -> if (r.message == null) Say(s.times.day(r.day!!, s.times.day(now)), 12.5f, look.faint, FontWeight.Medium, align = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp)) else MessageRow(r.message, r.first, r.last, group) }
+        val rows = remember(messages) { rowsOf(messages, s.times).asReversed() }; val pending = sent.asReversed(); val keys = remember(rows, pending) { listOf(Reading.END) + pending.map { "sent " + it.id } + rows.map { it.key } }
+        val newest = messages.lastOrNull()?.id.orEmpty(); val stay = remember { reading.back && newest != reading.seen }; val empty = remember { androidx.compose.foundation.lazy.LazyListState() }; val list = if (w.loaded && (id.isEmpty() || rows.isNotEmpty())) reading.open(keys, stay) else empty
+        remember(keys) { reading.now(keys) }; SideEffect { reading.newest = newest }
+        LazyColumn(Modifier.weight(1f), list, PaddingValues(top = 10.dp, bottom = 9.dp), reverseLayout = true, verticalArrangement = Arrangement.Top) {
+            item(Reading.END, "end") { Spacer(Modifier.height(1.dp)) }
+            items(pending, { "sent " + it.id }, { "mine" }) { r -> Column(Modifier.arrives(remember { reading.new("sent " + r.id) }).fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp), horizontalAlignment = Alignment.End) { if (r.args.has("picture")) Say("A picture", 13f, look.quiet, modifier = Modifier.padding(bottom = 4.dp)); if (r.arg("text").isNotEmpty()) Bubble(r.arg("text"), true); if (slow(r)) WaitLine(r) else Say("Sending", 12f, look.faint, modifier = Modifier.padding(top = 4.dp, end = 4.dp)) } }
+            items(rows, { it.key }, { it.kind }) { r -> Box(Modifier.arrives(remember { reading.new(r.key) })) { if (r.message == null) Say(s.times.day(r.day!!, s.times.day(now)), 12.5f, look.faint, FontWeight.Medium, align = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp)) else MessageRow(r.message, r.first, r.last, group) } }
             if (messages.isEmpty() && sent.isEmpty()) item("none") { if (fetch == null || c != null && c.last.isEmpty()) Nothing("Say hello", icon = Icon.Comment) else Missing(fetch, "message", id) { BubbleBones() } }
         }
         WriteBar(text, { text = it }, "Message ${if (group) name else name.substringBefore(' ')}", (text.isNotBlank() || adding.here) && !adding.busy.value, { IconButton(Icon.Plus, "Add a picture", look.quiet, act = adding.pick) }, { IconButton(Icon.Smile, "Emoji", look.quiet, 21f) { smiles = !smiles } },
             { if (adding.here || adding.busy.value || adding.failed.value) Added(adding, 64.dp, Modifier.padding(start = 20.dp, top = 10.dp)); if (smiles) Smiles { text += it } }) {
-            if (s.send(Wishes.say(id.ifEmpty { null }, p, name.substringBefore(' '), text.trim(), adding.read())) != null) { text = ""; adding.clear(); smiles = false }
+            if (s.send(Wishes.say(id.ifEmpty { null }, p, name.substringBefore(' '), text.trim(), adding.read())) != null) { text = ""; adding.clear(); smiles = false; run.launch { reading.toEnd(true) } }
         }
     }
 }
 private class Row2(val key: String, val kind: String, val message: Message?, val day: java.time.LocalDate?, val first: Boolean, val last: Boolean)
 /** Messages one after another by the same person are one group: one face, and one time under the last. */
-private fun rowsOf(all: List<Message>, times: Times): List<Row2> { val out = ArrayList<Row2>(); all.forEachIndexed { i, m -> val d = times.day(m.at); val before = all.getOrNull(i - 1); val after = all.getOrNull(i + 1); val newDay = before == null || times.day(before.at) != d
+private fun rowsOf(all: List<Message>, times: Times): List<Row2> { val taken = HashSet<String>(); val out = ArrayList<Row2>(); all.forEachIndexed { i, m -> val d = times.day(m.at); val before = all.getOrNull(i - 1); val after = all.getOrNull(i + 1); val newDay = before == null || times.day(before.at) != d
     if (newDay) out += Row2("day $d", "day", null, d, false, false)
     fun same(o: Message?) = o != null && o.mine == m.mine && o.personId == m.personId && times.day(o.at) == d && kotlin.math.abs(o.at - m.at) < 5 * 60_000
-    out += Row2(m.id, if (m.mine) "mine" else "theirs", m, null, !same(before), !same(after)) }; return out }
+    out += Row2(if (m.requestId.isNotEmpty() && taken.add(m.requestId)) "sent " + m.requestId else m.id, if (m.mine) "mine" else "theirs", m, null, !same(before), !same(after)) }; return out }
 
 @Composable private fun ChatBar(name: String, p: Person?, c: Chat?, group: Boolean, now: Long) { val s = shell; val w = s.world; val off = w.asOf
     Column(Modifier.fillMaxWidth().background(look.page).statusBarsPadding()) {

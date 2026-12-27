@@ -26,6 +26,8 @@ data class Route(val name: String, val id: String = "", val more: String = "") {
 /** What every screen has at hand. */
 class Shell(val crew: Crew, private val state: State<World>, val times: Times, private val context: Context, val go: (Route) -> Unit, val back: () -> Unit, val replace: (Route) -> Unit) {
     val world get() = state.value
+    /** The chat a new one on the screen became: the page is still the one it was begun on. */
+    var talk by mutableStateOf("")
 
     fun link(url: String?) { val safe = Markdown.safe(url.orEmpty()) ?: return; start(Intent(Intent.ACTION_VIEW, Uri.parse(safe))) }
     fun teams() { start(context.packageManager.getLaunchIntentForPackage("com.microsoft.teams") ?: Intent(Intent.ACTION_VIEW, Uri.parse("https://teams.microsoft.com"))) }

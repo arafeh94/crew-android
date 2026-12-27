@@ -48,10 +48,10 @@ private val pagesSaver = listSaver<androidx.compose.runtime.snapshots.SnapshotSt
     var tab by rememberSaveable { mutableStateOf("inbox") }; val pages = rememberSaveable(saver = pagesSaver) { mutableStateListOf() }; val kept = rememberSaveableStateHolder(); var person by rememberSaveable { mutableStateOf(false) }
     val s = remember(crew, times) { Shell(crew, state, times, context, { r -> if (pages.lastOrNull() != r) pages.add(r) }, { if (pages.isNotEmpty()) { kept.removeState("${pages.size - 1} ${pages.last().save()}"); pages.removeAt(pages.lastIndex) } }, { r -> if (pages.isEmpty()) pages.add(r) else if (pages.last() != r) { kept.removeState("${pages.size - 1} ${pages.last().save()}"); pages[pages.lastIndex] = r } }) }
     LaunchedEffect(start.value) { start.value?.let { r -> pages.clear(); person = false; if (r.id.isEmpty() && r.more.isEmpty() && tabs.any { it.id == r.name }) tab = r.name else pages.add(r) } }
-    CompositionLocalProvider(LocalShell provides s, LocalKnown provides rememberKnown(w)) { Box(Modifier.fillMaxSize().background(look.page)) {
+    CompositionLocalProvider(LocalShell provides s, LocalKnown provides rememberKnown(s)) { Box(Modifier.fillMaxSize().background(look.page)) {
         if (!w.signedIn) { LaunchedEffect(Unit) { pages.clear(); tab = "inbox" }; return@Box SignInScreen() }
         val top = pages.lastOrNull()
-        LaunchedEffect(top, tab) { val at = when (top?.name) { "issue" -> "issueText" to top.id; "talk" -> "thread" to top.id; "chat" -> "chat" to top.id; "output" -> "output" to top.id; "pr" -> "prText" to top.id; else -> null }; if (at == null || at.second.isEmpty() || at.second.startsWith("+")) crew.look(null) else crew.look(at.first, at.second) }
+        LaunchedEffect(top, tab, s.talk) { val at = when (top?.name) { "issue" -> "issueText" to top.id; "talk" -> "thread" to s.talk.ifEmpty { top.id }; "chat" -> "chat" to top.id; "output" -> "output" to top.id; "pr" -> "prText" to top.id; else -> null }; if (at == null || at.second.isEmpty() || at.second.startsWith("+")) crew.look(null) else crew.look(at.first, at.second) }
         BackHandler(pages.isNotEmpty() || tab != "inbox") { if (pages.isNotEmpty()) s.back() else tab = "inbox" }
         val bad = w.requests.filter { it.step.bad && !it.seen && !it.act.quiet && !told(it, top) }
         // Above the page and not over it, so that it never covers what is being written.
