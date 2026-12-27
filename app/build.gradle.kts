@@ -71,17 +71,23 @@ dependencies {
  * Newer Androids compile an app while it is installed when its profile is where they look for it. Without this a new version runs uncompiled,
  * and scrolls worse, until the phone was charged for a night. The Android plugin only adds the older kind, so this adds the other one to the finished file.
  */
-listOf("release", "bench").forEach { kind ->
-    val name = kind.replaceFirstChar(Char::uppercase); val from = layout.buildDirectory.dir("outputs/apk/$kind"); val to = layout.buildDirectory.file("outputs/ready/$kind.apk")
-    tasks.register("ready$name") {
-        dependsOn("assemble$name"); inputs.dir(from); outputs.file(to)
-        doLast {
-            val apk = from.get().asFile.listFiles()!!.single { it.extension == "apk" }; val out = to.get().asFile
-            val dm = ByteArrayOutputStream()
-            extractProfileAsDm(apk, ArtProfileSerializer.V0_1_5_S, ArtProfileSerializer.METADATA_0_0_2, dm)
-            val profile = ZipInputStream(dm.toByteArray().inputStream()).use { z -> generateSequence { z.nextEntry }.first { it.name == "primary.prof" }; z.readBytes() }
-            apk.copyTo(out, overwrite = true)
-            ZipArchive(out.toPath()).use { it.add(BytesSource(profile, "assets/art-profile/baseline.prof", 0)) }
-        }
+object Profiles {
+    fun add(apk: File, out: File) {
+        val dm = ByteArrayOutputStream()
+        extractProfileAsDm(apk, ArtProfileSerializer.V0_1_5_S, ArtProfileSerializer.METADATA_0_0_2, dm)
+        val profile = ZipInputStream(dm.toByteArray().inputStream()).use { z -> generateSequence { z.nextEntry }.first { it.name == "primary.prof" }; z.readBytes() }
+        if (apk != out) apk.copyTo(out, overwrite = true)
+        ZipArchive(out.toPath()).use { it.add(BytesSource(profile, "assets/art-profile/baseline.prof", 0)) }
     }
+}
+// The released app gets it in its own file, before the store's tool aligns and signs that: nothing else to run.
+tasks.matching { it.name == "packageRelease" }.configureEach {
+    val from = layout.buildDirectory.dir("outputs/apk/release")
+    doLast { val apk = from.get().asFile.listFiles()!!.single { it.extension == "apk" }; Profiles.add(apk, apk) }
+}
+// The one to measure with is signed already, so it gets it in a copy that is signed again.
+tasks.register("readyBench") {
+    val from = layout.buildDirectory.dir("outputs/apk/bench"); val to = layout.buildDirectory.file("outputs/ready/bench.apk")
+    dependsOn("assembleBench"); inputs.dir(from); outputs.file(to)
+    doLast { Profiles.add(from.get().asFile.listFiles()!!.single { it.extension == "apk" }, to.get().asFile) }
 }
