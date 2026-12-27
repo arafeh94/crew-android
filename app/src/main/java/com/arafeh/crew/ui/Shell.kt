@@ -96,7 +96,7 @@ sealed interface Fetch { data object Loading : Fetch; data object Away : Fetch; 
 
 @Composable fun waits(r: Request): String { val s = shell; return when (r.step) {
     Step.Waiting -> if (s.world.on) "Sending" else "Waits for your PC, until ${s.times.clock(r.until)}"
-    Step.Working -> "Your PC is on it"
+    Step.Working -> r.text.ifEmpty { "Your PC is on it" }
     Step.Done -> "Done, ${s.times.since(r.endedAt, System.currentTimeMillis())}"
     else -> r.text.ifEmpty { "It didn't work" }
 } }
