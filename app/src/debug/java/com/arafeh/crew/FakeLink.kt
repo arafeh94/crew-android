@@ -31,7 +31,9 @@ class FakeLink(val context: Context, private val listener: CloudListener) : Link
     private val records = LinkedHashMap<Pair<String, String>, JSONObject>()
     @Volatile private var way = prefs.getString("pc", "on")!!
     private var looking: String? = null
-    private val waiting = LinkedHashMap<String, JSONObject>() // requests that came while it was off
+    /** Requests that came while it was off. Kept over a restart, as My Apps does. */
+    private val waiting = LinkedHashMap<String, JSONObject>().apply { val o = JSONObject(prefs.getString("waiting", "{}")!!); o.keys().forEach { put(it, o.getJSONObject(it)) } }
+    private fun keep() = prefs.edit().putString("waiting", JSONObject().apply { waiting.forEach { (k, d) -> put(k, d) } }.toString()).apply()
     private val taken = HashSet<String>()
     private var next = 222
 
@@ -59,13 +61,13 @@ class FakeLink(val context: Context, private val listener: CloudListener) : Link
     fun set(v: String) { way = if (v == "reset") "on" else v; prefs.edit().putString("pc", way).apply()
         pc.post { if (v == "reset") { records.clear(); seed(); if (signedIn) everything() }
             if (way == "nonet") say(CloudStatus.Offline) else if (signedIn) say(CloudStatus.UpToDate)
-            if (way == "off") tellPc(false) else if (here()) { answer(); waiting.toMap().forEach { (id, d) -> waiting.remove(id); request(id, d) } } } }
+            if (way == "off") tellPc(false) else if (here()) { answer(); waiting.toMap().forEach { (id, d) -> waiting.remove(id); request(id, d) }; keep() } } }
     /** "asleep" is off without having said so, "silent" answers the phone but never a request. */
     private fun here() = way !in listOf("off", "asleep", "nonet")
 
     override fun save(id: String, text: String) { val e = Envelope.parse(text) ?: return
-        pc.postDelayed({ when (e.t) { "phone" -> { looking = e.d.optJSONObject("looking")?.let { it.optString("t") + "|" + it.optString("k") }; if (here()) answer() }; "request" -> if (e.k !in taken) { if (here()) request(e.k, e.d) else waiting[e.k] = e.d } } }, 350) }
-    override fun delete(id: String) { pc.post { waiting.remove(id.removePrefix("r_")) } }
+        pc.postDelayed({ when (e.t) { "phone" -> { looking = e.d.optJSONObject("looking")?.let { it.optString("t") + "|" + it.optString("k") }; if (here()) answer() }; "request" -> if (e.k !in taken) { if (here()) request(e.k, e.d) else { waiting[e.k] = e.d; keep() } } } }, 350) }
+    override fun delete(id: String) { pc.post { waiting.remove(id.removePrefix("r_")); keep() } }
 
     // ---------------- telling the phone ----------------
 

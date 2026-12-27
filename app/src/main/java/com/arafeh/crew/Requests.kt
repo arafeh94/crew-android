@@ -129,11 +129,15 @@ class Overlay(all: Collection<Request>, private val now: Long, private val recei
     } }
     fun turn(t: Turn): Turn {
         val on = by["thread|${t.threadId}"].orEmpty().filter { it.holds(received("turn|${t.id}"), now) }
-        return on.fold(t) { at, r -> when (r.act) {
+        val all = on.fold(t) { at, r -> when (r.act) {
             Act.AskUndo -> at.copy(changes = at.changes.map { if (it.id == r.arg("change")) it.copy(undone = true) else it })
             Act.AskAnswer -> if (at.ask?.id == r.arg("askId")) at.copy(ask = at.ask.copy(answered = true, answer = r.show.str("answer", 1000))) else at
             else -> at
         } }
+        // The PC may say only that it was answered; what was answered here is known.
+        val ask = all.ask; if (ask == null || !ask.answered || ask.answer.isNotEmpty()) return all
+        val said = by["thread|${t.threadId}"].orEmpty().lastOrNull { it.act == Act.AskAnswer && it.step == Step.Done && it.arg("askId") == ask.id } ?: return all
+        return all.copy(ask = ask.copy(answer = said.show.str("answer", 1000)))
     }
     /** The step a project or a merge is taking now; these two are never shown as done before the PC says so. */
     fun going(about: String) = by[about].orEmpty().lastOrNull { it.act.needsPc && it.holds(received(about), now) }

@@ -15,7 +15,7 @@ interface Link {
     val status: CloudStatus
     /** Everything is on its way to this phone for the first time. */
     val firstTime: Boolean
-    /** The most bytes one item can have. */
+    /** The most bytes one item can have now. It changes with the server and My Apps, so ask every time. */
     val maxItem: Int
     val hasStore: Boolean
     val oldStore: Boolean
@@ -37,7 +37,7 @@ class CloudLink(context: Context, listener: CloudListener) : Link {
     override val email get() = cloud.accountEmail
     override val status get() = cloud.status
     override val firstTime get() = cloud.firstTime
-    override val maxItem get() = Cloud.MAX_ITEM
+    override val maxItem get() = cloud.itemLimit
     override val hasStore get() = cloud.hasMyApps
     override val oldStore get() = cloud.oldMyApps
     override var live by cloud::live

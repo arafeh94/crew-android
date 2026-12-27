@@ -110,7 +110,7 @@ sealed interface Fetch { data object Loading : Fetch; data object Away : Fetch; 
 /** The same in one line, under the thing it is about. */
 @Composable fun WaitLine(r: Request, modifier: Modifier = Modifier, named: Boolean = false) { val s = shell
     Row(modifier.heightIn(min = 32.dp), verticalAlignment = Alignment.CenterVertically) {
-        Say((if (named) r.label + ": " else "") + waits(r).let { if (named) it.replaceFirstChar(Char::lowercase) else it }, 12.5f, if (r.step.bad) look.bad else look.faint, lines = 3, modifier = Modifier.weight(1f, false))
+        Say(if (!named) waits(r) else if (r.step.open) r.label + ": " + waits(r).replaceFirstChar(Char::lowercase) else r.label + "\n" + waits(r), 12.5f, if (r.step.bad) look.bad else look.faint, lines = 4, modifier = Modifier.weight(1f, false))
         if (r.step == Step.Waiting) TextBtn("Cancel") { s.crew.cancel(r.id) } else if (r.step.bad) { TextBtn("Try again") { s.crew.again(r) }; TextBtn("Remove") { s.crew.remove(r.id) } }
     }
 }

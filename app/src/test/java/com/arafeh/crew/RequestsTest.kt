@@ -53,6 +53,7 @@ class RequestsTest {
         val m = Meeting("m", "M", 0, 0, false, "", 0, "", "", "", "none", false); assertEquals("declined", over(request(Wishes.meeting(m, "decline"))).meeting(m).answer)
         val t = Turn("t/2", "t", 2, false, "", 0, emptyList(), 0, listOf(Change("c", "C", 1, emptyList(), 1, 0, false)), Question("q", "?", listOf(Option("a", "One", "")), false, ""), false, "")
         val o = over(request(Wishes.answer("t", "q", t.ask!!.options[0], "")), request(Wishes.undo("t", t.changes[0]), 1100)).turn(t); assertTrue(o.ask!!.answered); assertEquals("One", o.ask!!.answer); assertTrue(o.changes[0].undone)
+        val said = request(Wishes.answer("t", "q", t.ask!!.options[0], "")).answered(Result("", "done", "", 0, ""), 1500); assertEquals("One", over(said, received = 1700).turn(t.copy(ask = t.ask!!.copy(answered = true))).ask!!.answer)
         assertNull(over(request(Wishes.cardDone(Card("c", "", "", "", "", "")))).card(Card("c", "", "", "", "", "")))
     }
     @Test fun projects_and_merges_are_never_shown_as_done_early() { val p = Project("p", "P", "", "stopped", 0, "", true); assertEquals(Act.ProjectStart, over(request(Wishes.run(p, true))).going("project|p")!!.act); assertNull(over(request(Wishes.run(p, true), step = Step.Failed)).going("project|p")) }
