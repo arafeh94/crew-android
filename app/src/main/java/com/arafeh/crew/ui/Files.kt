@@ -63,7 +63,7 @@ private fun mine(d: Doc) = d.how == "made" || d.how == "changed"
 
 @Composable fun FilesScreen(id: String) { val s = shell; val w = s.world; val (all, pc) = rememberDocs(id); val fetch = rememberFetch("files", id, pc != null)
     Column(Modifier.fillMaxSize()) { Bar("Files", w.talks[id]?.title)
-        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(top = 6.dp, bottom = 24.dp)) {
+        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(top = 6.dp, bottom = 24.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding())) {
             if (all.isEmpty()) item("none") { if (pc != null) Nothing("No files yet", icon = Icon.File) else Missing(fetch, "files", id) { Spacer(Modifier.height(8.dp)); BoneList(5, tall = 68.dp) } }
             listOf("Made" to all.filter { it.how == "made" }, "Changed" to all.filter { it.how == "changed" }).forEach { (name, list) -> if (list.isNotEmpty()) {
                 item("part $name") { Section(name) }

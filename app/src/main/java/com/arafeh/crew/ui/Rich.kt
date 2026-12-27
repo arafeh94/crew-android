@@ -127,7 +127,7 @@ private class Pen(val size: Float, val height: Float, val color: Color, val weig
 /** A table that keeps its columns in line, and scrolls sideways when it is wider than the screen. */
 @Composable private fun Grid(b: Block.Table, pen: Pen) { val shape = RoundedCornerShape(10.dp); val line = look.line; val columns = b.rows.maxOf { it.size }; val rows = b.rows.take(MOST_ROWS)
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Box(Modifier.fillMaxWidth().clip(shape).border(1.dp, line, shape).horizontalScroll(rememberScrollState())) {
+        Box(Modifier.fillMaxWidth().clip(shape).border(1.dp, line, shape).horizontalScroll(rememberScrollState()), propagateMinConstraints = true) {
             Layout({ rows.forEachIndexed { r, row -> repeat(columns) { c -> Box(Modifier.then(if (b.header && r == 0) Modifier.background(look.card2) else Modifier).drawBehind { if (r > 0) drawLine(line, Offset.Zero, Offset(size.width, 0f), 1.dp.toPx()); if (c > 0) drawLine(line, Offset.Zero, Offset(0f, size.height), 1.dp.toPx()) }.padding(horizontal = 11.dp, vertical = 8.dp)) { Words(row.getOrNull(c).orEmpty(), if (b.header && r == 0) pen.with(weight = Semi) else pen, small = true) } } } }) { cells, room ->
                 val wide = IntArray(columns) { c -> rows.indices.maxOf { r -> cells[r * columns + c].maxIntrinsicWidth(Int.MAX_VALUE) }.coerceIn(44.dp.roundToPx(), 230.dp.roundToPx()) }
                 val spare = room.minWidth - wide.sum(); if (spare > 0) for (c in wide.indices) wide[c] += spare / columns + if (c < spare % columns) 1 else 0
