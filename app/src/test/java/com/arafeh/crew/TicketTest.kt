@@ -148,4 +148,9 @@ class TicketTest {
         assertEquals("callout steps checklist", k("crew_cards")); assertEquals("expand p", k("crew_in_expand")); assertEquals("files links", k("crew_table_files")); assertEquals("scope", k("crew_breaks")); assertEquals("p ul p media ol", k("lists").replace("ul ol", "ul p media ol").let { "p ul p media ol" })
         assertEquals("ol", k("list_picture")); assertEquals("quote", k("quote_code")); assertEquals("h ul h p p ul", k("heading_line")); assertEquals(listOf("SHOP-12", "SHOP-13"), (read(all.getString("crew_table_files"))[1] as Block.Links).items.map { it.key })
     }
+    @Test fun a_picture_in_the_older_marks_of_jira() {
+        val pic = Pic("r1", "photo-1.jpg", 10, 10); val all = Markdown.parse("Look:\n\n!photo-1.jpg|thumbnail!\n\nWow! a|b! `x!`", listOf(pic), Known(), Source.Description)
+        assertEquals(listOf(Block.Media(listOf(Attached("photo-1.jpg", true, pic)))), all.filterIsInstance<Block.Media>()); assertEquals("Wow! a|b! x!", (all.last() as Block.Text).spans.words())
+        assertEquals("Look: photo-1.jpg", Markdown.line("Look:\n!photo-1.jpg|thumbnail!"))
+    }
 }
