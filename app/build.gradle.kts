@@ -1,3 +1,10 @@
+import com.android.tools.profgen.ArtProfileSerializer
+import com.android.tools.profgen.extractProfileAsDm
+import com.android.zipflinger.BytesSource
+import com.android.zipflinger.ZipArchive
+import java.io.ByteArrayOutputStream
+import java.util.zip.ZipInputStream
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -58,4 +65,23 @@ dependencies {
     testImplementation(libs.json)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.test.runner)
+}
+
+/**
+ * Newer Androids compile an app while it is installed when its profile is where they look for it. Without this a new version runs uncompiled,
+ * and scrolls worse, until the phone was charged for a night. The Android plugin only adds the older kind, so this adds the other one to the finished file.
+ */
+listOf("release", "bench").forEach { kind ->
+    val name = kind.replaceFirstChar(Char::uppercase); val from = layout.buildDirectory.dir("outputs/apk/$kind"); val to = layout.buildDirectory.file("outputs/ready/$kind.apk")
+    tasks.register("ready$name") {
+        dependsOn("assemble$name"); inputs.dir(from); outputs.file(to)
+        doLast {
+            val apk = from.get().asFile.listFiles()!!.single { it.extension == "apk" }; val out = to.get().asFile
+            val dm = ByteArrayOutputStream()
+            extractProfileAsDm(apk, ArtProfileSerializer.V0_1_5_S, ArtProfileSerializer.METADATA_0_0_2, dm)
+            val profile = ZipInputStream(dm.toByteArray().inputStream()).use { z -> generateSequence { z.nextEntry }.first { it.name == "primary.prof" }; z.readBytes() }
+            apk.copyTo(out, overwrite = true)
+            ZipArchive(out.toPath()).use { it.add(BytesSource(profile, "assets/art-profile/baseline.prof", 0)) }
+        }
+    }
 }
