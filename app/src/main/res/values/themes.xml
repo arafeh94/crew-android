@@ -1,0 +1,6 @@
+<resources>
+    <style name="Theme.Crew" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/page</item>
+    </style>
+    <color name="page">#FFF5F6F8</color>
+</resources>
