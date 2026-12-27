@@ -239,7 +239,7 @@ fun stateName(state: String) = when (state) { "in" -> "Online"; "break" -> "On b
     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).semantics { selected = on }.tap(role = Role.RadioButton, act = act).padding(horizontal = 24.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         if (dot != null) { Box(Modifier.padding(horizontal = 4.dp).size(12.dp).clip(CircleShape).background(dot)); Spacer(Modifier.width(12.dp)) }
         if (lead != null) { lead(); Spacer(Modifier.width(14.dp)) }
-        Column(Modifier.weight(1f)) { Say(name, 16f, weight = if (on) Semi else FontWeight.Medium, lines = 1); if (!sub.isNullOrEmpty()) Say(sub, 13f, look.quiet, lines = 1) }
+        Column(Modifier.weight(1f)) { Say(name, 16f, weight = if (on) Semi else FontWeight.Medium, lines = 1); if (!sub.isNullOrEmpty()) Say(sub, 13f, look.quiet, lines = 2) }
         if (on) Sign(Icon.Check, 22f, look.accentText)
     }
 /** One row of a sheet where several can be chosen. */

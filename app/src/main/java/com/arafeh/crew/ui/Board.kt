@@ -103,8 +103,8 @@ private val kinds = listOf("todo", "doing", "review", "blocked", "done")
     fun List<String>.has(x: String): Boolean = any { it.equals(x, true) }
     val titles = listOf("people" to "People", "status" to "Status", "type" to "Type", "priority" to "Priority", "due" to "Due date", "epic" to "Epic", "updated" to "Last update", "group" to "Group by", "sort" to "Sort by")
     // Back leaves a page of the sheet first, and then the sheet.
-    ModalBottomSheet({ if (page.isEmpty()) close() else page = "" }, sheetState = rememberModalBottomSheetState(true), shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp), containerColor = look.card, contentColor = look.text, tonalElevation = 0.dp, scrimColor = look.scrim,
-        dragHandle = { Box(Modifier.padding(top = 10.dp, bottom = 6.dp).size(36.dp, 4.dp).clip(CircleShape).background(look.faint)) }) {
+    ModalBottomSheet(close, sheetState = rememberModalBottomSheetState(true), shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp), containerColor = look.card, contentColor = look.text, tonalElevation = 0.dp, scrimColor = look.scrim,
+        dragHandle = { Box(Modifier.padding(top = 10.dp, bottom = 6.dp).size(36.dp, 4.dp).clip(CircleShape).background(look.faint)) }) { androidx.activity.compose.BackHandler(page.isNotEmpty()) { page = "" }
         Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(start = if (page.isEmpty()) 24.dp else 8.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             if (page.isNotEmpty()) IconButton(Icon.Back, "Back") { page = "" }; Say(titles.find { it.first == page }?.second ?: "Filter", 19f, weight = Bold, modifier = Modifier.weight(1f).padding(start = if (page.isEmpty()) 0.dp else 4.dp).semantics { heading() })
             when (page) { "" -> if (!Views.same(v, from)) TextBtn("Clear") { set(from) }; "people" -> if (v.people.isNotEmpty()) TextBtn("Everyone") { set(v.copy(people = emptyList())) }; "status" -> if (v.statuses.isNotEmpty()) TextBtn("All") { set(v.copy(statuses = emptyList())) }; "type" -> if (v.types.isNotEmpty()) TextBtn("All") { set(v.copy(types = emptyList())) }

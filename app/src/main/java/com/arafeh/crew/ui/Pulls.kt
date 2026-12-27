@@ -48,6 +48,7 @@ private fun refused(p: Pull) = p.reviews.any { it.state.replace('_', ' ').starts
     Panel(modifier, act = { s.go(Route("pr", p.key)) }) { Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 13.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) { Face(who, p.personId.ifEmpty { who }, 26.dp); Say("#${p.number}", 13.5f, look.quiet, Semi, modifier = Modifier.weight(1f).padding(start = 9.dp)); if (p.run?.on == true) Word(p.run.name, look.accentText) else Word(name, c) }
         Say(p.title, 16f, weight = Semi, lines = 2, height = 21f, modifier = Modifier.padding(top = 8.dp)); Row(Modifier.padding(top = 5.dp)) { Say("${p.from} into ${p.into}", 13f, look.quiet, lines = 1, modifier = Modifier.weight(1f)); Counts(p.added, p.removed, Modifier.padding(start = 10.dp)) }
+        s.world.of("pr|${p.key}", Act.PullHide).lastOrNull()?.let { if (it.step.bad || it.step.open && slow(it)) WaitLine(it, Modifier.padding(top = 4.dp), named = true) }
         if (p.hidden) Btn("Show again", modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { s.send(Wishes.hide(p, false)) }
     } }
 }
@@ -76,6 +77,7 @@ private fun refused(p: Pull) = p.reviews.any { it.state.replace('_', ' ').starts
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = 20.dp)) {
             Say(p.title, 21f, weight = Bold, height = 28f, modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp)); Say("${p.from} into ${p.into}", 14f, look.quiet, modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 3.dp, bottom = 9.dp))
             Words(p)
+            w.of("pr|$key", Act.PullHide).lastOrNull { it.step.open }?.let { if (slow(it)) WaitLine(it, Modifier.padding(horizontal = 20.dp, vertical = 4.dp), named = true) }
             if (run != null) RunCard(run)
             Panel(Modifier.padding(start = 16.dp, end = 16.dp, top = 18.dp)) { Row(Modifier.padding(start = 14.dp, top = 15.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { Sign(Icon.Claude, 17f, look.accentText); Say("Summary", 14f, look.quiet, Semi) }
                 if (text == null) { if (fetch == Fetch.Loading) Bones(Modifier.padding(16.dp), listOf(1f, .95f, .9f, .5f)) else Missing(fetch, "prText", key) {} } else if (text.summary.isBlank()) Say("No summary", 15f, look.faint, modifier = Modifier.padding(16.dp)) else Rich(text.summary, Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 17.dp), 15f, 23f) }
@@ -122,7 +124,7 @@ private fun doubt(p: Pull) = if (p.checks == "failed") "Its checks failed." else
 @Composable private fun RunCard(r: MergeRun) { val s = shell; val now = rememberNow(1000)
     Panel(Modifier.padding(start = 16.dp, end = 16.dp, top = 18.dp)) { Column(Modifier.padding(16.dp).semantics { liveRegion = LiveRegionMode.Polite }) { val c = when (r.state) { "running" -> look.accentText; "done" -> look.ok; "failed" -> look.bad; else -> look.quiet }
         Row(verticalAlignment = Alignment.CenterVertically) { if (r.on) LiveDot(c, 10.dp) else Box(Modifier.size(10.dp).clip(CircleShape).background(c)); Say(r.name + when (r.state) { "running" -> " is running"; "done" -> " is done"; "failed" -> " didn't work"; else -> " was stopped" }, 15f, weight = Semi, modifier = Modifier.weight(1f).padding(horizontal = 11.dp)); if (r.on && r.since > 0) Say(Times.watch((now - r.since) / 1000), 13f, look.faint) }
-        r.steps.forEachIndexed { i, x -> Row(Modifier.padding(top = 10.dp)) { val at = r.on && i == r.steps.lastIndex; Box(Modifier.size(18.dp, 20.dp), Alignment.Center) { if (at) LiveDot(look.accentText) else Sign(Icon.Check, 15f, look.ok) }; Say(x, 14f, if (at) look.text else look.quiet, height = 20f, modifier = Modifier.padding(start = 9.dp)) } }
+        r.steps.forEachIndexed { i, x -> Row(Modifier.padding(top = 10.dp)) { val last = i == r.steps.lastIndex; val at = r.on && last; Box(Modifier.size(18.dp, 20.dp), Alignment.Center) { if (at) LiveDot(look.accentText) else if (last && r.state != "done") Sign(Icon.Close, 14f, if (r.state == "failed") look.bad else look.quiet) else Sign(Icon.Check, 15f, look.ok) }; Say(x, 14f, if (at) look.text else look.quiet, height = 20f, modifier = Modifier.padding(start = 9.dp)) } }
         if (r.text.isNotEmpty()) Say(r.text, 14f, if (r.state == "failed") look.bad else look.quiet, height = 20f, modifier = Modifier.padding(top = 10.dp))
         if (r.threadId.isNotEmpty() && r.threadId in s.world.talks) Btn("Open the chat", modifier = Modifier.fillMaxWidth().padding(top = 10.dp), tall = 46.dp) { s.go(Route("talk", r.threadId)) }
     } }
