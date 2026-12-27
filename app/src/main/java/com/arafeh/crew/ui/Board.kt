@@ -41,7 +41,7 @@ private val kinds = listOf("todo", "doing", "review", "blocked", "done")
     Column(Modifier.fillMaxSize()) {
         Head("Board", find)
         Chips(listOf("all" to "Everyone", "me" to "Me", "blocked" to "Blocked", "due" to "Due soon"), part) { part = it }
-        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 96.dp)) {
+        LazyColumn(Modifier.weight(1f), keptList(w.loaded && (w.issues.isNotEmpty() || !w.arriving)), contentPadding = PaddingValues(bottom = 96.dp)) {
             if (!w.loaded || w.issues.isEmpty() && w.arriving) item("bones") { Spacer(Modifier.height(8.dp)); BoneList(6) }
             else if (groups.isEmpty()) item("none") { Nothing(if (q.isNotEmpty()) "Nothing found" else if (part == "blocked") "Nothing is blocked" else if (part == "due") "Nothing is due soon" else "No issues", icon = Icon.Board) }
             else groups.forEach { (id, list) ->
@@ -78,7 +78,7 @@ private val kinds = listOf("todo", "doing", "review", "blocked", "done")
             w.on && (last?.step?.open == true || found == null && last?.step?.bad != true) -> Part("Looking for the rest on your PC", live = true); w.on && last?.step?.bad == true -> Part(last.text.ifEmpty { "Your PC couldn't look for the rest" })
             !w.on -> Part(offTitle(w) + if (found == null) ", so this is only a part" else ", as of ${s.times.since(found.at, now)}")
         }
-        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 96.dp)) {
+        LazyColumn(Modifier.weight(1f), keptList(w.loaded && (w.issues.isNotEmpty() || !w.arriving)), contentPadding = PaddingValues(bottom = 96.dp)) {
             if (!w.loaded || w.issues.isEmpty() && w.arriving) item("bones") { Spacer(Modifier.height(8.dp)); BoneList(6) }
             else if (parts.isEmpty()) item("none") { if (q.isEmpty() && set.isNotEmpty()) Nothing("Nothing fits these filters", icon = Icon.Board, button = "Clear") { set(from) } else Nothing(if (q.isNotEmpty()) "Nothing found" else "No issues", icon = Icon.Board) }
             else parts.forEach { p ->
@@ -153,10 +153,11 @@ private fun counts(list: List<Issue>): String { for ((kind, name) in listOf("blo
     var write by rememberSaveable { mutableStateOf(begin) }; var move by rememberSaveable { mutableStateOf(false) }; var assign by rememberSaveable { mutableStateOf(false) }
     val comments = remember(w.comments, key) { w.comments.values.filter { it.issueKey == key }.sortedBy { it.at } }
     val sent = w.of("issue|$key", Act.IssueComment).filter { r -> r.step.open || r.step.bad || r.step == Step.Done && now - r.endedAt < Request.SETTLE && comments.none { it.personId == w.myId && it.at >= r.madeAt - 120_000 && it.text.trim() == r.arg("text").trim() } }
+    val ready = if (text == null) fetch !is Fetch.Loading else isRead(text.text, text.pictures, Source.Description)
     val changes = w.of("issue|$key", Act.IssueMove, Act.IssueAssign).filter { it.step.open || it.step.bad }
     Column(Modifier.fillMaxSize()) {
         Bar(key, i?.let { w.jira[it.project]?.name ?: it.project } ?: "", listOf("Ask Claude" to { s.go(Route("talk", "", "$key: ${i?.title.orEmpty()}")) }, "Copy the key" to { s.copy(key) }, "Get it again" to { s.crew.open("issueText", key, force = true) }))
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = 20.dp)) {
+        Column(Modifier.weight(1f).verticalScroll(keptScroll(i != null && ready)).padding(bottom = 20.dp)) {
             if (i == null && w.loaded) { if (fetch is Fetch.Loading) Bones(Modifier.padding(20.dp), listOf(.8f, .4f, 1f, .7f)) else Missing(fetch, "issueText", key) {} }
             if (i != null) {
                 Say(i.title, 21f, weight = Bold, height = 28f, modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 12.dp))
@@ -166,7 +167,7 @@ private fun counts(list: List<Issue>): String { for ((kind, name) in listOf("blo
                 }
                 changes.forEach { if (slow(it)) WaitLine(it, Modifier.padding(horizontal = 20.dp), named = true) }
                 Label("Description")
-                if (text == null) Missing(fetch, "issueText", key) { Bones(Modifier.padding(horizontal = 20.dp)) }
+                if (text == null) Missing(fetch, "issueText", key) { Bones(Modifier.padding(horizontal = 20.dp)) } else if (!ready) Bones(Modifier.padding(horizontal = 20.dp))
                 else {
                     if (text.text.isBlank() && text.pictures.isEmpty()) Say("No description", 15f, look.faint, modifier = Modifier.padding(horizontal = 20.dp)) else Rich(text.text, Modifier.padding(horizontal = 20.dp), from = Source.Description, pictures = text.pictures)
                 }

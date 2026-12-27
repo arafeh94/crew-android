@@ -63,7 +63,7 @@ private fun mine(d: Doc) = d.how == "made" || d.how == "changed"
 
 @Composable fun FilesScreen(id: String) { val s = shell; val w = s.world; val (all, pc) = rememberDocs(id); val fetch = rememberFetch("files", id, pc != null)
     Column(Modifier.fillMaxSize()) { Bar("Files", w.talks[id]?.title)
-        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(top = 6.dp, bottom = 24.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding())) {
+        LazyColumn(Modifier.weight(1f), keptList(all.isNotEmpty()), contentPadding = PaddingValues(top = 6.dp, bottom = 24.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding())) {
             if (all.isEmpty()) item("none") { if (pc != null) Nothing("No files yet", icon = Icon.File) else Missing(fetch, "files", id) { Spacer(Modifier.height(8.dp)); BoneList(5, tall = 68.dp) } }
             listOf("Made" to all.filter { it.how == "made" }, "Changed" to all.filter { it.how == "changed" }).forEach { (name, list) -> if (list.isNotEmpty()) {
                 item("part $name") { Section(name) }
@@ -102,7 +102,7 @@ private class Got(val content: Content?)
             c == null -> Missing(fetch, "file", key) { Bones(Modifier.padding(20.dp), listOf(.5f, .8f, .7f, .9f, .4f, .75f, .6f, .85f)) }
             c.text.isBlank() -> Nothing("It is empty", icon = Icon.File)
             // A line, or a very long text, is found better in the lines themselves.
-            d.kind == "markdown" && line == 0 && c.from == 1 && c.text.length <= Markdown.MOST -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp)) { Rich(c.text, size = 15.5f, height = 23f); if (c.cut) Say("The rest is on your PC", 13f, look.faint, modifier = Modifier.padding(top = 20.dp)) }
+            d.kind == "markdown" && line == 0 && c.from == 1 && c.text.length <= Markdown.MOST -> if (!isRead(c.text)) Bones(Modifier.padding(20.dp), listOf(.5f, .8f, .7f, .9f, .4f, .75f, .6f, .85f)) else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp)) { Rich(c.text, size = 15.5f, height = 23f); if (c.cut) Say("The rest is on your PC", 13f, look.faint, modifier = Modifier.padding(top = 20.dp)) }
             else -> Lines(c, line)
         } } }
         val buttons = !seen && c != null

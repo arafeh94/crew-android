@@ -155,5 +155,6 @@ object Texts {
     private class Key(val text: String, val pictures: List<Pic>, val known: Known, val from: Source) { override fun hashCode() = text.hashCode() * 31 + from.ordinal; override fun equals(other: Any?) = other is Key && other.from == from && other.known === known && other.text == text && other.pictures == pictures }
     private val cache = object : LruCache<Key, List<Block>>(1_000_000) { override fun sizeOf(key: Key, value: List<Block>) = key.text.length + 200 }
     fun read(text: String, pictures: List<Pic>, known: Known, from: Source): List<Block> { val k = Key(text, pictures, known, from); return cache[k] ?: Markdown.parse(text, pictures, known, from).also { cache.put(k, it) } }
+    fun has(text: String, pictures: List<Pic>, known: Known, from: Source) = cache[Key(text, pictures, known, from)] != null
     fun forget() = cache.evictAll()
 }

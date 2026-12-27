@@ -66,6 +66,10 @@ private class Pen(val size: Float, val height: Float, val color: Color, val weig
     val blocks = remember(text, pictures, known, from) { Texts.read(text, pictures, known, from) }; val now by rememberUpdatedState(open); val pen = remember(size, height, color, weight) { Pen(size, height, color, weight) { now(it) } }
     SelectionContainer { Blocks(blocks, pen, modifier) }
 }
+/** Reads a long text away from the screen, so that the page it is on opens at once. True when [Rich] can show it. */
+@Composable fun isRead(text: String, pictures: List<Pic> = emptyList(), from: Source = Source.Answer): Boolean { val known = LocalKnown.current; if (text.length < 1500) return true
+    val was = remember(text, pictures, known, from) { mutableStateOf(Texts.has(text, pictures, known, from)) }; LaunchedEffect(was) { if (!was.value) { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { Texts.read(text, pictures, known, from) }; was.value = true } }
+    return was.value }
 /** One part of a text that is read already. */
 @Composable fun RichPart(b: Block, modifier: Modifier = Modifier, size: Float = 15f, height: Float = 22f, open: (FileAt) -> Unit = {}) {
     val now by rememberUpdatedState(open); val color = look.text; val pen = remember(size, height, color) { Pen(size, height, color, FontWeight.Normal) { now(it) } }

@@ -22,7 +22,7 @@ import kotlinx.coroutines.launch
     Column(Modifier.fillMaxSize()) {
         Head("Chat", find)
         Chips(listOf("all" to "All", "unread" to "Unread", "people" to "People", "groups" to "Groups"), part) { part = it }
-        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 96.dp)) {
+        LazyColumn(Modifier.weight(1f), keptList(w.loaded && (w.chats.isNotEmpty() || !w.arriving)), contentPadding = PaddingValues(bottom = 96.dp)) {
             if (!w.loaded || w.chats.isEmpty() && w.arriving) item("bones") { Spacer(Modifier.height(8.dp)); BoneList(6, true, 68.dp) }
             else if (all.isEmpty()) item("none") { Nothing(if (q.isNotEmpty()) "Nothing found" else if (part == "unread") "All read" else "No chats yet", icon = Icon.Comment) }
             else items(all, { it.id }, { "chat" }) { c -> Box(Modifier.animateItem()) { ChatRow(c, now) } }

@@ -1,6 +1,6 @@
 package com.arafeh.crew.ui
 
-import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -33,7 +33,7 @@ private fun modeName(m: String) = when (m) { "readonly" -> "Read only"; "", "aut
     Column(Modifier.fillMaxSize()) {
         Head("Claude", find)
         if (names.size + links.size > 1) Chips(listOf("" to "All") + links.map { "+" + it.id to it.name } + names.map { it to it }, part, icons = links.associate { "+" + it.id to Icon.Link }) { part = it }
-        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 96.dp)) {
+        LazyColumn(Modifier.weight(1f), keptList(w.loaded && (w.talks.isNotEmpty() || !w.arriving)), contentPadding = PaddingValues(bottom = 96.dp)) {
             if (!w.loaded || w.talks.isEmpty() && w.arriving) item("bones") { Spacer(Modifier.height(8.dp)); BoneList(5, tall = 82.dp) }
             else {
                 items(new, { "new " + it.id }) { r -> WaitCard(r, Modifier.animateItem().padding(horizontal = 16.dp, vertical = 5.dp)) }
@@ -201,7 +201,7 @@ private val of = Regex("(\\d+)\\s*(?:of|/)\\s*(\\d+)")
             IconButton(Icon.Clip, "Add a picture", look.quiet, 22f, act = adding.pick)
             Box(Modifier.heightIn(min = 48.dp).tap(CircleShape, "Change the mode") { pick("mode") }, Alignment.Center) { Row(Modifier.heightIn(min = 36.dp).clip(CircleShape).background(look.page).border(1.dp, look.line, CircleShape).padding(start = 11.dp, end = 7.dp), Arrangement.spacedBy(5.dp), Alignment.CenterVertically) { Sign(if (mode == "readonly") Icon.Eye else Icon.Bolt, 16f, look.accentText); Say(modeName(mode), 14f, weight = Semi, lines = 1); Sign(Icon.Down, 14f, look.quiet) } }
             Box(Modifier.weight(1f)) { Row(Modifier.heightIn(min = 48.dp).tap(CircleShape, "Change the model") { pick("model") }.padding(horizontal = 14.dp), Arrangement.spacedBy(7.dp), Alignment.CenterVertically) { Say(if (model.isEmpty()) "Default" else modelName(model), 14f, look.quiet, lines = 1, modifier = Modifier.weight(1f, false)); Sign(Icon.Down, 14f, look.quiet) } }
-            if (stop) Box(Modifier.size(48.dp).tap(CircleShape, act = halt).background(look.accent), Alignment.Center) { Sign(Icon.Stop, 20f, look.onAccent, "Stop", filled = true) } else SendButton(ready, send)
+            AnimatedContent(stop, transitionSpec = { (fadeIn(Motion.small()) + scaleIn(Motion.small(), .8f)) togetherWith fadeOut(Motion.small()) }, label = "send") { if (it) Box(Modifier.size(48.dp).tap(CircleShape, act = halt).background(look.accent), Alignment.Center) { Sign(Icon.Stop, 20f, look.onAccent, "Stop", filled = true) } else SendButton(ready, send) }
         }
     }
 }

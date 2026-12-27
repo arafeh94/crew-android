@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
@@ -31,7 +30,7 @@ import com.arafeh.crew.*
     Column(Modifier.fillMaxSize()) {
         Head("Inbox", find)
         if (!find.value.isNullOrBlank()) SearchAll(find.value!!.trim())
-        else LazyColumn(Modifier.weight(1f), rememberLazyListState(), PaddingValues(top = 8.dp, bottom = 96.dp)) {
+        else LazyColumn(Modifier.weight(1f), keptList(w.loaded && (w.me != null || !w.arriving)), PaddingValues(top = 8.dp, bottom = 96.dp)) {
             item("top") { Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp)) { when {
                 !w.loaded || w.me == null && (w.arriving || w.reach == Reach.On || w.reach == Reach.Checking) -> Panel { Column(Modifier.padding(18.dp), Arrangement.spacedBy(20.dp)) { Bones(lines = listOf(.5f, .3f)); Bones(lines = listOf(.6f, .4f)); Bones(lines = listOf(.5f)) } }
                 w.pc == null -> NoPcCard()
@@ -194,7 +193,7 @@ private fun order(state: String) = when (state) { "in" -> 0; "break" -> 1; else 
     Column(Modifier.fillMaxSize()) {
         SubHead("Team", find)
         if (off == null && w.people.isNotEmpty()) Chips(listOf("all" to "All ${w.team.size}", "in" to "${w.team.count { it.state == "in" }} online", "break" to "${w.team.count { it.state == "break" }} break", "out" to "${w.team.count { it.state == "out" }} offline"), part, mapOf("in" to "in", "break" to "break", "out" to "out")) { part = it }
-        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 24.dp)) {
+        LazyColumn(Modifier.weight(1f), keptList(w.loaded && (w.people.isNotEmpty() || !w.arriving)), contentPadding = PaddingValues(bottom = 24.dp)) {
             if (!w.loaded || w.people.isEmpty() && w.arriving) item("bones") { Spacer(Modifier.height(8.dp)); BoneList(6, true, 60.dp) }
             else if (all.isEmpty()) item("none") { Nothing(if (find.value.isNullOrBlank()) "Nobody here yet" else "Nothing found", icon = Icon.User) }
             else if (off != null) group("As of ${s.times.since(off, now)}", all, off, now)

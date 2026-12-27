@@ -36,7 +36,7 @@ private fun refused(p: Pull) = p.reviews.any { it.state.replace('_', ' ').starts
     val all = if (q.isEmpty()) lists[now?.id].orEmpty() else w.pulls.values.filter { p -> p.title.contains(q, true) || p.from.contains(q, true) || "#${p.number}".contains(q) }.sortedByDescending { it.updated }
     Column(Modifier.fillMaxSize()) {
         SubHead("Pull requests", find); Chips(b.views.map { v -> val n = lists[v.id].orEmpty().size; v.id to v.name + if (v.kind == "merged" || n == 0) "" else " $n" + if (v.more) "+" else "" }, now?.id.orEmpty(), icons = b.views.filter { it.kind == "hidden" }.associate { it.id to Icon.Hide }) { part = it }; OffLine()
-        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 9.dp, bottom = 24.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        LazyColumn(Modifier.weight(1f), keptList(w.loaded && (w.pulls.isNotEmpty() || !w.arriving)), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 9.dp, bottom = 24.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (!w.loaded || w.pulls.isEmpty() && w.arriving) item("bones") { Box(Modifier.fillMaxWidth()) { BoneList(4, tall = 112.dp) } }
             else if (all.isEmpty()) item("none") { Nothing(if (q.isNotEmpty()) "Nothing found" else when (now?.kind) { "review" -> "Nothing waits for you"; "merged" -> "Nothing merged this week"; "hidden" -> "Nothing is hidden"; "drafts" -> "No drafts"; else -> "No pull requests" }, icon = Icon.Pull) }
             else items(all, { it.key }, { "pr" }) { p -> PullCard(p, Modifier.animateItem()) }
@@ -57,7 +57,7 @@ private fun refused(p: Pull) = p.reviews.any { it.state.replace('_', ' ').starts
     val all = remember(w.pulls, part, q) { w.pulls.values.filter { p -> (q.isEmpty() || p.title.contains(q, true) || p.from.contains(q, true) || "#${p.number}".contains(q)) && when (part) { "me" -> p.state == "open" && p.forMe; "mine" -> p.state == "open" && p.mine; "merged" -> p.state == "merged"; else -> p.state == "open" } }.sortedByDescending { it.updated } }
     Column(Modifier.fillMaxSize()) {
         SubHead("Pull requests", find); Chips(listOf("open" to "Open", "me" to "For me", "mine" to "Mine", "merged" to "Merged"), part) { part = it }; OffLine()
-        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 9.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        LazyColumn(Modifier.weight(1f), keptList(w.loaded && (w.pulls.isNotEmpty() || !w.arriving)), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 9.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (!w.loaded || w.pulls.isEmpty() && w.arriving) item("bones") { Box(Modifier.fillMaxWidth()) { BoneList(4, tall = 112.dp) } }
             else if (all.isEmpty()) item("none") { Nothing(if (q.isNotEmpty()) "Nothing found" else when (part) { "me" -> "Nothing waits for you"; "merged" -> "Nothing merged this week"; else -> "No open pull requests" }, icon = Icon.Pull) }
             else items(all, { it.key }, { "pr" }) { p -> val (name, c) = pullState(p); val who = p.who.ifEmpty { w.people[p.personId]?.name ?: "?" }
@@ -74,7 +74,7 @@ private fun refused(p: Pull) = p.reviews.any { it.state.replace('_', ' ').starts
     val claude = { s.go(Route("talk", w.projects.values.find { it.name == p.repo.substringAfterLast('/') }?.let { "+" + it.id }.orEmpty(), "#${p.number} ${p.title}: ")) }
     Column(Modifier.fillMaxSize()) {
         Bar("#${p.number}", p.repo.substringAfterLast('/'), listOf("Ask Claude" to claude, "Copy the branch" to { s.copy(p.from) }, "Get it again" to { s.crew.open("prText", key, force = true) }) + if (now) listOf((if (p.hidden) "Show again" else "Hide") to { s.send(Wishes.hide(p, !p.hidden)); Unit }) else emptyList())
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = 20.dp)) {
+        Column(Modifier.weight(1f).verticalScroll(keptScroll(text != null || fetch !is Fetch.Loading)).padding(bottom = 20.dp)) {
             Say(p.title, 21f, weight = Bold, height = 28f, modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp)); Say("${p.from} into ${p.into}", 14f, look.quiet, modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 3.dp, bottom = 9.dp))
             Words(p)
             w.of("pr|$key", Act.PullHide).lastOrNull { it.step.open }?.let { if (slow(it)) WaitLine(it, Modifier.padding(horizontal = 20.dp, vertical = 4.dp), named = true) }

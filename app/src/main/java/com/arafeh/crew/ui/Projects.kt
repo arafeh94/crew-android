@@ -11,6 +11,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -32,7 +33,7 @@ private fun runs(p: Project, going: Request?, off: Long?, times: Times, now: Lon
 
 @Composable fun ProjectsScreen() { val s = shell; val w = s.world; val now = rememberNow(); val all = remember(w.projects) { w.projects.values.sortedWith(compareBy({ when (it.state) { "running" -> 0; else -> 1 } }, { it.name })) }
     Column(Modifier.fillMaxSize()) { SubHead("Projects"); OffLine()
-        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        LazyColumn(Modifier.weight(1f), keptList(w.loaded && (w.projects.isNotEmpty() || !w.arriving)), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (!w.loaded || w.projects.isEmpty() && w.arriving) item("bones") { BoneList(4, tall = 92.dp) } else if (all.isEmpty()) item("none") { Nothing("No projects yet", icon = Icon.Folder) }
             else items(all, { it.id }) { p -> val going = w.going["project|${p.id}"]; val failed = w.of("project|${p.id}", Act.ProjectStart, Act.ProjectStop).lastOrNull()?.takeIf { it.step.bad }
                 Panel(Modifier.animateItem(), act = { s.go(Route("output", p.id)) }) { Row(Modifier.fillMaxWidth().heightIn(min = 92.dp).padding(start = 16.dp, end = 12.dp, top = 11.dp, bottom = 11.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -54,7 +55,7 @@ private val badLine = Regex("(^|\\W)(error|exception|failed|fatal|traceback|pani
         if (p.error.isNotEmpty() && p.state == "failed") Say(p.error, 13f, look.quiet, lines = 3, modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 10.dp))
         Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp).clip(RoundedCornerShape(14.dp)).background(look.strip)) {
             if (lines == null) Missing(fetch, "output", id) { Bones(Modifier.padding(16.dp), listOf(.7f, .5f, .8f, .6f, .75f, .4f)) } else if (lines.isEmpty()) Nothing("No output yet")
-            else { val list = rememberLazyListState(); val end by remember { derivedStateOf { list.layoutInfo.let { i -> (i.visibleItemsInfo.lastOrNull()?.index ?: 0) >= i.totalItemsCount - 3 } } }; var begun by remember { mutableStateOf(false) }
+            else { val list = rememberLazyListState(); val end by remember { derivedStateOf { list.layoutInfo.let { i -> i.totalItemsCount > 0 && (i.visibleItemsInfo.lastOrNull()?.index ?: 0) >= i.totalItemsCount - 3 } } }; var begun by rememberSaveable { mutableStateOf(false) }
                 LaunchedEffect(lines) { if (!begun || end) { list.scrollToItem((lines.size - 1).coerceAtLeast(0)); begun = true } }
                 LazyColumn(Modifier.fillMaxSize(), list, PaddingValues(horizontal = 16.dp, vertical = 14.dp)) { itemsIndexed(lines) { i, l -> val c = if (badLine.containsMatchIn(l)) (if (l.startsWith("Traceback")) look.quiet else look.bad) else if (i == 0 && l.startsWith("$")) look.quiet else look.text; Say(l.ifEmpty { " " }, 13f, c, family = Mono, height = 18f, modifier = Modifier.padding(vertical = 3.5.dp)) } } }
         }

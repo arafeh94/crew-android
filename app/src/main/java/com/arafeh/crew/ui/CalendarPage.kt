@@ -69,7 +69,8 @@ private val HOUR = 74.dp
     val here = s.times.hour(now); val from = minOf(9, slots.minOfOrNull { floor(it.from).toInt() } ?: 9).coerceAtLeast(0); val to = maxOf(17, slots.maxOfOrNull { ceil(it.to).toInt() } ?: 17).coerceAtMost(24)
     val big = LocalDensity.current.fontScale.coerceIn(1f, 1.6f); val tall = HOUR * big
     val next = nextMeeting(s.world, s.times, now)?.id; val scroll = rememberScrollState(); val px = with(LocalDensity.current) { tall.toPx() }
-    LaunchedEffect(day) { scroll.scrollTo(if (day == today && here > from + 2) ((here - from - 1.5f) * px).toInt() else 0) }
+    var went by rememberSaveable { mutableStateOf("") }
+    LaunchedEffect(day) { if (went != "$day") { scroll.scrollTo(if (day == today && here > from + 2) ((here - from - 1.5f) * px).toInt() else 0); went = "$day" } }
     BoxWithConstraints(Modifier.fillMaxSize().verticalScroll(scroll)) { val wide = maxWidth - 82.dp
         Box(Modifier.fillMaxWidth().height(tall * (to - from) + 60.dp)) {
             fun y(h: Float) = 22.dp + tall * (h - from)
