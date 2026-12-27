@@ -18,5 +18,7 @@ python <tools>/phone.py stop <id>                        # always, when done
 - **`back` closes the keyboard first.** Use `hide` before it to leave a page.
 - **The light phone** has no launcher, status bar, Settings app or Google services. For turning, the back gesture, "Remove
   animations", TalkBack, My Apps' real sign-in and anything in the status bar, use the full phone: `phone.py start`, one at a time.
+- **A phone from `get` stops after 30 minutes without use** (adb commands and drive.py steps count, a forwarded port alone doesn't).
+  For a longer wait: `get --idle 90`, `get --keep` or `keep <id>`. Still stop it yourself when done.
 - **Before a plain `uiautomator dump`:** `drive.py <id> detach`.
 - **Speed** is measured with the `bench` build (`gradlew readyBench`; align and sign the result), never with the debug one.
