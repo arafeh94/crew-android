@@ -47,6 +47,7 @@ class RequestsTest {
     @Test fun nobody_answered() {
         val r = request(Wishes.clockOut()); assertNull(r.expired(r.until)); val late = r.expired(r.until + Request.GRACE + 1)!!; assertEquals(Step.Late, late.step); assertEquals(Request.LATE, late.text)
         assertEquals(Step.Done, late.answered(Result("", "done", "", 0, ""), 9).step); assertEquals(Step.Unsure, r.copy(step = Step.Working).expired(r.until + Request.LONGEST + 1)!!.step); assertNull(r.copy(step = Step.Done).expired(Long.MAX_VALUE))
+        val gaveUp = r.copy(step = Step.Unsure, seen = true); val end = gaveUp.answered(Result("", "failed", "No", 0, ""), 9); assertEquals(Step.Failed, end.step); assertFalse(end.seen); assertEquals(gaveUp, gaveUp.answered(Result("", "working", "", 0, ""), 9))
     }
     @Test fun the_clock_the_meeting_and_the_question() {
         val me = Me("sam", "Sam", "", emptyList(), "Office", Clock("in", 500, "Office"), true); assertEquals(Clock("break", 1000, "Office"), over(request(Wishes.clockBreak())).me(me).clock); assertEquals(Clock("in", 1000, "Remote"), over(request(Wishes.clockIn("Remote"))).me(me).clock)

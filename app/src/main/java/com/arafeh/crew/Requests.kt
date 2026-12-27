@@ -37,9 +37,9 @@ data class Request(val id: String, val act: Act, val args: JSONObject, val label
 
     /** After the PC's answer. An answer that came after the last word is ignored, but one after this phone gave up counts. */
     fun answered(r: Result, now: Long): Request {
-        if (step == Step.Done || step == Step.Failed || step == Step.Unsure) return this
+        if (step == Step.Done || step == Step.Failed || step == Step.Unsure && r.state != "done" && r.state != "failed") return this
         val next = when (r.state) { "working" -> if (step == Step.Late) return this else Step.Working; "done" -> Step.Done; "late" -> Step.Late; "unsure" -> Step.Unsure; "failed" -> Step.Failed; else -> return this }
-        return copy(step = next, text = r.text.ifEmpty { if (next == Step.Late) LATE else "" }, ref = r.ref, endedAt = if (next.open) 0 else now, seen = seen && step != Step.Late)
+        return copy(step = next, text = r.text.ifEmpty { if (next == Step.Late) LATE else "" }, ref = r.ref, endedAt = if (next.open) 0 else now, seen = seen && !step.bad)
     }
 
     /** Given up here when the PC never answered: it refuses the request by itself after [until]. */

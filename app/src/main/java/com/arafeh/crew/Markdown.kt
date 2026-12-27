@@ -64,7 +64,7 @@ object Markdown {
      * place for comes last. [from] says whose rules count beyond the common ones.
      */
     fun parse(text: String, pictures: List<Pic> = emptyList(), known: Known = Known(), from: Source = Source.Answer): List<Block> {
-        val clean = clean(text.take(MOST)).replace("\r\n", "\n").replace('\r', '\n'); val r = Reader(clean, pictures, known, from)
+        val clean = clean(text.take(MOST)).replace("\r\n", "\n").replace('\r', '\n').let { if (from == Source.Answer) it else it.replace(wikiPicture, "[image: $1]") }; val r = Reader(clean, pictures, known, from)
         return r.blocks(clean.split('\n'), 0) + (if (r.left.isEmpty()) emptyList() else listOf(Block.Media(r.left.map { Attached(it.name, true, it) })))
     }
     fun spans(text: String, known: Known = Known()) = Reader(text, emptyList(), known, Source.Answer).line(text)
@@ -73,7 +73,7 @@ object Markdown {
     /** A text as one line of a list: only its words. */
     fun line(text: String, most: Int = 600): String {
         if (text.isBlank()) return ""
-        val whole = closeOpen(text.take(4000).replace(cutToken, "")); val said = StringBuilder()
+        val whole = closeOpen(text.take(4000).replace(wikiPicture, "[image: $1]").replace(cutToken, "")); val said = StringBuilder()
         fun add(s: String) { if (s.isNotBlank()) { if (said.isNotEmpty()) said.append(' '); said.append(s) } }
         fun add(all: List<Block>) { for (b in all) when (b) {
             is Block.Text -> add(b.spans.words()); is Block.Item -> add(b.spans.words()); is Block.Quote -> add(b.blocks); is Block.Code -> add(b.text); is Block.Table -> b.rows.forEach { r -> add(r.joinToString(", ") { it.words() }) }
@@ -88,6 +88,8 @@ object Markdown {
         return said.toString().replace(leftover, " ").replace(space, " ").trim().take(most)
     }
     private val space = Regex("\\s+")
+    /** A picture in Jira's older marks, as Crew itself saves one: Jira hands it over as it is when it has no such file (yet). */
+    private val wikiPicture = Regex("!([^!|\\[\\]\\n]{1,200}\\.(?:png|jpe?g|gif|webp|bmp|svg|heic))\\|[^!\\n]{0,200}!", RegexOption.IGNORE_CASE)
     private val cutToken = Regex("\\[(?:image|file)(?::[^\\]\\n]*)?$")
     private val leftover = Regex("(?<!\\S)(?::::(?:crew(?:\\s+(?:parts|steps|checklist|callout|scope|files|api|repro|compare|links)\\b)?(?:\\s+\\w+=(?:\"[^\"]*\"|\\S+))*|panel\\s+\\w+|expand)?|#{1,6}|[-*+](?:\\s+\\[[ xX]?])?|>)(?=\\s|$)")
 
