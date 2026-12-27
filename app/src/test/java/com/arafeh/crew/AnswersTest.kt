@@ -55,8 +55,9 @@ and an end.
 
     private var now = 1_000_000L; private fun turn(n: Int, text: String, mine: Boolean = false, done: Boolean = true, ask: Question? = null) = Turn("t/$n", "t", n, mine, text, 1000L + n, emptyList(), 0, emptyList(), ask, done, "")
     private fun input(vararg t: Turn, hold: Boolean = false, still: Boolean = false, requests: List<Request> = emptyList(), working: Boolean = true) = Answers.Input(t.toList(), working, requests, known, hold, still)
-    private fun Answers.said() = bits.value!!.all.filterIsInstance<Bit.Part>().asReversed().joinToString("|") { p -> p.block.toString() }
-    private fun Answers.length(i: Answers.Input): Int { step(i); return bits.value!!.all.filterIsInstance<Bit.Part>().filter { it.turn.id == i.turns.last().id }.sumOf { Regex("w\\d+").findAll(it.block.toString()).count() } }
+    private fun Answers.parts() = bits.value!!.let { b -> b.all.mapIndexedNotNull { i, x -> if (i == b.tail) writing.value else x as? Bit.Part } }
+    private fun Answers.said() = parts().asReversed().joinToString("|") { p -> p.block.toString() }
+    private fun Answers.length(i: Answers.Input): Int { step(i); return parts().filter { it.turn.id == i.turns.last().id }.sumOf { Regex("w\\d+").findAll(it.block.toString()).count() } }
     private fun words(n: Int) = (1..n).joinToString(" ") { "w$it" }
 
     @Test fun text_comes_steadily_and_is_never_far_behind() { val a = Answers { now }; a.step(input(turn(1, "Hi", true))); var seen = 0; val steps = ArrayList<Int>()
@@ -66,6 +67,7 @@ and an end.
     @Test fun what_was_there_and_without_motion_comes_at_once() { val i = input(turn(1, words(90), done = false)); assertEquals(90, Answers { now }.length(i)); val a = Answers { now }; a.step(input(turn(0, "Hi", true), still = true)); assertEquals(90, a.length(i.copy(still = true))) }
     @Test fun a_finished_answer_keeps_its_rows() { val a = Answers { now }; a.step(input(turn(2, text, done = false))); val was = a.bits.value!!; a.step(input(turn(2, text), working = false)); val b = a.bits.value!!; assertEquals(was.keys, b.keys)
         was.all.zip(b.all).forEach { (x, y) -> if (x is Bit.Part) assertSame(x.block, (y as Bit.Part).block) } }
+    @Test fun words_that_come_change_one_row() { val a = Answers { now }; a.step(input(turn(1, words(5), done = false))); val i = input(turn(1, words(50), done = false)); a.step(i); now += 50; a.step(i); val was = a.bits.value; val row = a.writing.value; repeat(4) { now += 50; a.step(i) }; assertSame(was, a.bits.value); assertNotEquals(row, a.writing.value) }
     @Test fun it_waits_while_somebody_reads() { val a = Answers { now }; a.step(input(turn(1, words(5), done = false))); val was = a.bits.value; a.step(input(turn(1, words(50)), hold = true)); assertSame(was, a.bits.value); now += 9000; repeat(9) { a.step(input(turn(1, words(50)))); now += 50 }; assertEquals(50, a.length(input(turn(1, words(50))))) }
     @Test fun a_sent_message_keeps_its_row() { val r = Request("r1", Act.AskSend, JSONObject().put("text", "Do it "), "", "thread|t", JSONObject(), 900, 9999999); val a = Answers { now }; a.step(input(turn(1, "a")))
         a.step(input(turn(1, "a"), turn(2, "Do it", true), requests = listOf(r))); assertEquals("sent r1", a.bits.value!!.keys[0]); assertEquals(setOf("r1"), a.bits.value!!.sent); a.step(input(turn(1, "a"), turn(2, "Do it", true))); assertEquals("sent r1", a.bits.value!!.keys[0])

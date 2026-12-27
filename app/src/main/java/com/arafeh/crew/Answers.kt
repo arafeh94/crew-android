@@ -69,6 +69,8 @@ class Answers(private val clock: () -> Long = System::currentTimeMillis) {
     private val made = HashMap<String, Made>(); private val keys = HashMap<String, String>(); private val sent = LinkedHashSet<String>()
     private var growing: Pair<String, Growing>? = null; private var shown = 0f; private var showing: String? = null; private var rate = 0f; private var length = 0; private var grewAt = 0L; private var pace = 900f; private var wentAt = 0L
     private val state = MutableStateFlow<Bits?>(null); val bits: StateFlow<Bits?> get() = state
+    /** The part that is being written. While only its words change, [bits] stays the same and just this one row is drawn again. */
+    private val end = MutableStateFlow<Bit.Part?>(null); val writing: StateFlow<Bit.Part?> get() = end
     private var last: Input? = null
 
     /** Keeps [bits] up with [input] for as long as the page is there. */
@@ -83,8 +85,13 @@ class Answers(private val clock: () -> Long = System::currentTimeMillis) {
         if (i.hold && !first && grows(i)) { wentAt = now; return false }
         // The end is drawn first; the rest follows at once.
         if (first && i.turns.size > FIRST) { val end = rows(i.copy(turns = i.turns.takeLast(FIRST)), now, true).first; state.value = Bits(end, sent.toSet(), false) }
-        val (rows, more) = rows(i, now, first); last = i; made.keys.retainAll(i.turns.mapTo(HashSet()) { it.id }); state.value = Bits(rows, sent.toSet(), true); return more
+        val (rows, more) = rows(i, now, first); last = i; made.keys.retainAll(i.turns.mapTo(HashSet()) { it.id }); 
+        end.value = rows.firstOrNull { it is Bit.Part } as Bit.Part?; if (!same(state.value, rows)) state.value = Bits(rows, sent.toSet(), true); return more
     }
+    /** Whether [rows] are what [was] shows, but for the words of the newest part. */
+    private fun same(was: Bits?, rows: List<Bit>): Boolean { if (was == null || !was.whole || was.all.size != rows.size || was.sent.size != sent.size || was.tail < 0) return false
+        for (k in rows.indices) { val a = was.all[k]; val b = rows[k]; if (a !== b && if (k == was.tail) a.key != b.key || a.turn != b.turn || a.above != b.above else a != b) return false }
+        return true }
 
     private fun rows(i: Input, now: Long, first: Boolean): Pair<List<Bit>, Boolean> {
         val out = ArrayList<List<Bit>>(i.turns.size); var before: List<Bit>? = null; var more = false
