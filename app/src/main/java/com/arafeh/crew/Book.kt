@@ -78,7 +78,7 @@ class Book(context: Context, name: String? = "crew.db") : SQLiteOpenHelper(conte
 
     // ---------------- records ----------------
 
-    fun each(t: String, take: (Envelope, Long) -> Unit) = readableDatabase.rawQuery("SELECT k, ${part("d")}, length(d), received FROM records WHERE t = ?", arrayOf(t)).use { c ->
+    fun each(t: String, take: (Envelope, Long) -> Unit) = readableDatabase.rawQuery("SELECT k, ${part("d")}, length(d), received FROM records WHERE t = ? ORDER BY rowid", arrayOf(t)).use { c ->
         while (c.moveToNext()) {
             val k = c.getString(0)
             envelope(t, k, c.whole(1, 2) { off, n -> readableDatabase.piece("records", "d", "t = ? AND k = ?", arrayOf(t, k), off, n) })?.let { take(it, c.getLong(3)) }

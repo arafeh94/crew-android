@@ -131,7 +131,7 @@ private val of = Regex("(\\d+)\\s*(?:of|/)\\s*(\\d+)")
 }
 @Composable private fun AskCard(q: Question, thread: String) { val s = shell; var pick by rememberSaveable(q.id) { mutableStateOf(q.options.firstOrNull()?.id) }
     Panel(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), 18.dp, true) { Column(Modifier.padding(start = 15.dp, end = 15.dp, top = 14.dp, bottom = 14.dp), Arrangement.spacedBy(8.dp)) {
-        Rich(q.text, size = 16.5f, height = 24f)
+        Rich(q.text, size = 16.5f, height = 24f, weight = Semi)
         if (q.answered) { if (q.answer.isNotEmpty()) Row(Modifier.padding(top = 2.dp), Arrangement.spacedBy(8.dp)) { Sign(Icon.Check, 18f, look.accentText); Say(q.answer, 15f, look.quiet, FontWeight.Medium) } else Say("Answered", 14f, look.quiet) }
         else {
             q.options.forEach { o -> val on = o.id == pick; Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).semantics { selected = on }.tap(RoundedCornerShape(12.dp), role = Role.RadioButton) { pick = o.id }.background(if (on) look.card2 else look.card).border(1.dp, if (on) look.accentText else look.line, RoundedCornerShape(12.dp)).padding(horizontal = 16.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -148,8 +148,7 @@ private val of = Regex("(\\d+)\\s*(?:of|/)\\s*(\\d+)")
         Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 7.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(Icon.Clip, "Add a picture", look.quiet, 22f, act = adding.pick)
             Box(Modifier.heightIn(min = 48.dp).tap(CircleShape, "Change the mode") { pick("mode") }, Alignment.Center) { Row(Modifier.heightIn(min = 36.dp).clip(CircleShape).background(look.page).border(1.dp, look.line, CircleShape).padding(start = 11.dp, end = 7.dp), Arrangement.spacedBy(5.dp), Alignment.CenterVertically) { Sign(if (mode == "read") Icon.Eye else Icon.Bolt, 16f, look.accentText); Say(modeName(mode), 14f, weight = Semi, lines = 1); Sign(Icon.Down, 14f, look.quiet) } }
-            Row(Modifier.weight(1f, false).heightIn(min = 48.dp).tap(CircleShape, "Change the model") { pick("model") }.padding(horizontal = 14.dp), Arrangement.spacedBy(7.dp), Alignment.CenterVertically) { Say(if (model.isEmpty()) "Default" else modelName(model), 14f, look.quiet, lines = 1, modifier = Modifier.weight(1f, false)); Sign(Icon.Down, 14f, look.quiet) }
-            Spacer(Modifier.weight(1f, true))
+            Box(Modifier.weight(1f)) { Row(Modifier.heightIn(min = 48.dp).tap(CircleShape, "Change the model") { pick("model") }.padding(horizontal = 14.dp), Arrangement.spacedBy(7.dp), Alignment.CenterVertically) { Say(if (model.isEmpty()) "Default" else modelName(model), 14f, look.quiet, lines = 1, modifier = Modifier.weight(1f, false)); Sign(Icon.Down, 14f, look.quiet) } }
             if (stop) Box(Modifier.size(48.dp).tap(CircleShape, act = halt).background(look.accent), Alignment.Center) { Sign(Icon.Stop, 20f, look.onAccent, "Stop", filled = true) } else SendButton(ready, send)
         }
     }

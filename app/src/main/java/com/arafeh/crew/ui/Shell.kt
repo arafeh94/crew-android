@@ -27,6 +27,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
@@ -48,6 +49,8 @@ class Shell(val crew: Crew, private val state: State<World>, val times: Times, p
     fun teams() { start(context.packageManager.getLaunchIntentForPackage("com.microsoft.teams") ?: Intent(Intent.ACTION_VIEW, Uri.parse("https://teams.microsoft.com"))) }
     fun start(i: Intent) = try { context.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: ActivityNotFoundException) { } catch (_: SecurityException) { }
     fun copy(text: String) { (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("Crew", text.take(100_000))) }
+    /** Somebody as a record names them: an id, a person's name, of which the first is enough, or something else such as a team. */
+    fun short(who: String) = (world.people[who] ?: world.people.values.find { it.name == who })?.short ?: who
     fun person(id: String) = world.people[id]
     fun send(w: Wish) = crew.send(w)
 }
@@ -130,10 +133,10 @@ fun offTitle(w: World) = when (w.reach) { Reach.NoInternet -> "No internet"; Rea
     if (x.link != null) withLink(LinkAnnotation.Clickable(x.link, TextLinkStyles(st.copy(color = p.info))) { s.link(x.link) }) { append(x.text) } else withStyle(st) { append(x.text) }
 } } } }
 
-@Composable fun Rich(text: String, modifier: Modifier = Modifier, size: Float = 15f, height: Float = 22f, color: Color = look.text) {
+@Composable fun Rich(text: String, modifier: Modifier = Modifier, size: Float = 15f, height: Float = 22f, color: Color = look.text, weight: FontWeight = FontWeight.Normal) {
     val blocks = remember(text) { Markdown.parse(text) }
     SelectionContainer { Column(modifier, Arrangement.spacedBy(8.dp)) { blocks.forEach { b -> when (b) {
-        is Block.Text -> if (b.heading > 0) Say(painted(b.spans), size + (4 - b.heading).coerceAtLeast(0), color, Semi, height = height + (4 - b.heading).coerceAtLeast(0)) else Say(painted(b.spans), size, color, height = height)
+        is Block.Text -> if (b.heading > 0) Say(painted(b.spans), size + (4 - b.heading).coerceAtLeast(0), color, Semi, height = height + (4 - b.heading).coerceAtLeast(0)) else Say(painted(b.spans), size, color, weight, height = height)
         is Block.Item -> Row(Modifier.padding(start = (b.level * 16).dp)) { Say(if (b.done == null) b.mark else if (b.done) "\u2611" else "\u2610", size, look.quiet, height = height); Say(painted(b.spans), size, color, height = height, modifier = Modifier.padding(start = 9.dp)) }
         is Block.Quote -> { val line = look.line; Say(painted(b.spans), size, look.quiet, height = height, modifier = Modifier.drawBehind { drawRect(line, size = Size(3.dp.toPx(), this.size.height)) }.padding(start = 13.dp)) }
         is Block.Code -> Code(b.text)

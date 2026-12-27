@@ -39,6 +39,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -52,6 +53,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -69,7 +71,8 @@ val Bold = FontWeight.Bold
     androidx.compose.foundation.text.BasicText(text, modifier, style(size, color, weight, height), maxLines = lines, overflow = TextOverflow.Ellipsis)
 
 fun style(size: Float, color: Color, weight: FontWeight = FontWeight.Normal, height: Float = 0f, family: FontFamily = Inter, align: TextAlign? = null) =
-    TextStyle(color = color, fontSize = size.sp, fontWeight = weight, fontFamily = family, lineHeight = (if (height > 0) height else size * 1.33f).sp, textAlign = align ?: TextAlign.Unspecified)
+    TextStyle(color = color, fontSize = size.sp, fontWeight = weight, fontFamily = family, lineHeight = (if (height > 0) height else size * 1.36f).sp, textAlign = align ?: TextAlign.Unspecified,
+        lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None))
 
 @Composable fun Sign(icon: Icon, size: Float = 22f, tint: Color = look.text, says: String? = null, modifier: Modifier = Modifier, filled: Boolean = false) =
     MaterialIcon(icon.at(size, filled), says, modifier.size(size.dp), tint)
@@ -85,12 +88,14 @@ fun style(size: Float, color: Color, weight: FontWeight = FontWeight.Normal, hei
     val shape = RoundedCornerShape(12.dp)
     val ink = when { !on -> look.faint; color != null -> color; main -> look.onAccent; else -> look.text }
     // Touched a little outside of what is seen, when that is lower than a finger needs.
-    Box(modifier.heightIn(min = 48.dp).clip(shape).clickable(remember { MutableInteractionSource() }, null, on, null, Role.Button, act), Alignment.Center) {
-        Row(Modifier.fillMaxWidth().heightIn(min = tall).clip(shape).background(if (main && on) look.accent else look.card2).clickable(remember { MutableInteractionSource() }, ripple(color = ink), on, onClick = act).clearAndSetSemantics { contentDescription = text }
-            .padding(horizontal = 14.dp, vertical = 6.dp), Arrangement.Center, Alignment.CenterVertically) {
+    Layout({
+        Row(Modifier.heightIn(min = tall).clip(shape).background(if (main && on) look.accent else look.card2).clickable(remember { MutableInteractionSource() }, ripple(color = ink), on, onClick = act).clearAndSetSemantics { }.padding(horizontal = 14.dp, vertical = 6.dp), Arrangement.Center, Alignment.CenterVertically) {
             if (icon != null) { Sign(icon, 18f, if (on) look.accentText else ink); Spacer(Modifier.width(10.dp)) }
             Say(text, 15f, ink, Semi, 1)
         }
+    }, modifier.clickable(remember { MutableInteractionSource() }, null, on, null, Role.Button, act).semantics { contentDescription = text }) { all, c ->
+        val seen = all[0].measure(c.copy(minHeight = 0)); val high = maxOf(seen.height, 48.dp.roundToPx(), c.minHeight).coerceAtMost(maxOf(c.maxHeight, seen.height))
+        layout(seen.width, high) { seen.place(0, (high - seen.height) / 2) }
     }
 }
 

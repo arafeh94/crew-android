@@ -64,7 +64,7 @@ class Crew(private val app: Context, makeLink: (Context, CloudListener) -> Link)
     private val touched = MutableSharedFlow<String>(extraBufferCapacity = 256)
 
     // Only the worker uses these.
-    private val base = HashMap<String, HashMap<String, Any>>()
+    private val base = HashMap<String, LinkedHashMap<String, Any>>()
     private val received = ConcurrentHashMap<String, Long>()
     private var requests = LinkedHashMap<String, Request>()
     private val watch = PcWatch()
@@ -76,7 +76,7 @@ class Crew(private val app: Context, makeLink: (Context, CloudListener) -> Link)
 
     init {
         scope.launch {
-            for (t in ALWAYS) { base[t] = HashMap(); book.each(t) { e, at -> e.record()?.let { base[t]!![e.k] = it; received["$t|${e.k}"] = at } } }
+            for (t in ALWAYS) { base[t] = LinkedHashMap(); book.each(t) { e, at -> e.record()?.let { base[t]!![e.k] = it; received["$t|${e.k}"] = at } } }
             book.requests().forEach { requests[it.id] = it }
             loaded = true; publish(); read()
         }

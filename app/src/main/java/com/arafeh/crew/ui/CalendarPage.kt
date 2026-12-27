@@ -81,7 +81,7 @@ private val tall = 74.dp
                 // A short meeting is drawn as short as it is, but takes a finger below it too.
                 Box(Modifier.offset(66.dp + part * x.column, y(x.from) + 2.dp).size(part - if (x.columns > 1) 4.dp else 0.dp, maxOf(high, 48.dp)).clickable(remember { MutableInteractionSource() }, null, role = Role.Button) { open(m.id) }) {
                     Row(Modifier.fillMaxWidth().height(high).clip(RoundedCornerShape(8.dp)).background(look.page).background(look.soft(c))) { Box(Modifier.width(4.dp).fillMaxHeight().background(c))
-                        val sub = s.times.clock(m.from) + (if (high > 40.dp && m.to - m.from < 50 * 60_000 && x.columns == 1) " to ${s.times.clock(m.to)}" else "") + if (m.cancelled) ", cancelled" else if (m.answer == "declined") ", declined" else if (asks) ", not answered" else if (m.by.isNotEmpty() && m.answer != "organizer") ", ${m.by.substringBefore(' ')}" else ""
+                        val sub = s.times.clock(m.from) + (if (high > 40.dp && m.to - m.from < 50 * 60_000 && x.columns == 1) " to ${s.times.clock(m.to)}" else "") + if (m.cancelled) ", cancelled" else if (m.answer == "declined") ", declined" else if (asks) ", not answered" else if (m.by.isNotEmpty() && m.answer != "organizer") ", ${s.short(m.by)}" else ""
                         val ink = if (gone) look.faint else look.text; val quiet = if (asks) look.warn else if (gone) look.faint else look.quiet
                         if (high < 40.dp) Row(Modifier.fillMaxSize().padding(horizontal = 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { Say(m.title, 14.5f, ink, Semi, 1, Modifier.weight(1f, false)); Say(sub, 13f, quiet, lines = 1) }
                         else Column(Modifier.fillMaxSize().padding(start = 12.dp, end = 8.dp, top = 6.dp)) { Say(m.title, 14.5f, ink, Semi, if (high > 80.dp) 2 else 1); Say(sub, 13f, quiet, lines = 1) } }
@@ -95,7 +95,7 @@ private val tall = 74.dp
         when { m.cancelled -> Word("Cancelled", look.bad); m.answer == "none" -> Word("Not answered", look.warn); m.answer == "accepted" -> Word("Accepted", look.ok); m.answer == "maybe" -> Word("Maybe", look.info); m.answer == "declined" -> Word("Declined", look.bad); else -> Word("Your meeting", look.quiet) }
         Say(m.title, 22f, weight = Bold, height = 28f, modifier = Modifier.padding(top = 14.dp))
         Say(s.times.day(s.times.day(m.from), today) + if (m.allDay) ", all day" else ", ${s.times.clock(m.from)} to ${s.times.clock(m.to)}", 15f, look.quiet, modifier = Modifier.padding(top = 4.dp, bottom = 10.dp))
-        val people = if (m.people > 0) "${m.people} people" else ""; val by = if (m.by.isEmpty() || m.answer == "organizer") "" else "${m.by.substringBefore(' ')} invited you"
+        val people = if (m.people > 0) "${m.people} people" else ""; val by = if (m.by.isEmpty() || m.answer == "organizer") "" else "${s.short(m.by)} invited you"
         if (by.isNotEmpty() || people.isNotEmpty()) Known(Icon.User, listOf(by, people).filter { it.isNotEmpty() }.joinToString(", "))
         if (link != null || m.place.isNotEmpty()) Known(if (link != null) Icon.Video else Icon.Building, m.place.ifEmpty { if (teams) "Teams meeting" else "Online meeting" })
         if (m.text.isNotBlank()) Rich(m.text, Modifier.padding(top = 12.dp), 14.5f, 21f, look.quiet)
