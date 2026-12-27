@@ -24,6 +24,18 @@ android {
                 enable = true
             }
         }
+        // The made-up PC in an app as fast as the released one, to measure it. Never published.
+        create("bench") {
+            initWith(getByName("release"))
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += "release"
+        }
+    }
+    sourceSets.getByName("bench") {
+        java.directories.add("src/debug/java")
+        kotlin.directories.add("src/debug/java")
+        res.directories.add("src/debug/res")
+        manifest.srcFile("src/debug/AndroidManifest.xml")
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

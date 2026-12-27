@@ -58,7 +58,7 @@ class FakeLink(val context: Context, private val listener: CloudListener) : Link
     override fun signOut() { signedIn = false; prefs.edit().putBoolean("in", false).apply(); status = CloudStatus.SignedOut; main.post { listener.status(status); listener.signedOut() } }
     override fun openStore(): Intent? = null
 
-    fun set(v: String) { way = if (v == "reset") "on" else v; prefs.edit().putString("pc", way).apply()
+    fun set(v: String) { if (v == "grow") { pc.post { grow("t10") }; return }; way = if (v == "reset") "on" else v; prefs.edit().putString("pc", way).apply()
         pc.post { if (v == "reset") { records.clear(); seed(); if (signedIn) everything() }
             if (way == "nonet") say(CloudStatus.Offline) else if (signedIn) say(CloudStatus.UpToDate)
             if (way == "off") tellPc(false) else if (here()) { answer(); waiting.toMap().forEach { (id, d) -> waiting.remove(id); request(id, d) }; keep() } } }
@@ -169,6 +169,27 @@ class FakeLink(val context: Context, private val listener: CloudListener) : Link
             else { if (i > 2) change("thread", t, "status" to "Running the tests, ${(i * 9).coerceAtMost(63)} of 63 passed"); pc.postDelayed({ write(i + 1) }, 1000) } }
         write(0) }
 
+    /** A piece of a long answer: everything a real one has. */
+    private fun piece(i: Int) = when (i % 7) {
+        0 -> "## Part ${i + 1}\n\nThe discount is taken from the **price of the items**, and shipping is added after. Orders with one coupon don't change; orders with two were *wrong by up to 10%*. See SHOP-214 and `cart.py`, which asks for the setting each time instead of keeping it."
+        1 -> "```python\ndef total(cart, coupons):\n    price = sum(i.price * i.count for i in cart.items)  # part $i\n    for c in coupons:\n        price -= c.off(price)\n    return max(price, 0) + shipping(cart)\n```"
+        2 -> "1. Read the cart and its coupons in one go\n2. Take off what each coupon gives, **biggest first**\n3. Add shipping, unless the order is above the free limit\n   - this limit counts *before* the coupons\n   - it is kept in `settings.py`"
+        3 -> "| Case | Before | After |\n| --- | ---: | ---: |\n| No coupon | 40.00 | 40.00 |\n| One coupon | 36.40 | 36.40 |\n| Two coupons | 33.10 | 32.76 |\n| Gift card, part $i | 12.00 | 10.00 |"
+        4 -> "> The rounding happens once, at the end. Doing it for each item gave a cent too much in about one order of thirty.\n\nThat is also why the export didn't agree with the invoice: it added up numbers that were rounded already, [as the notes say](https://example.com/notes)."
+        5 -> "- Orders with one gift card\n- Orders with a card and a coupon\n- A card that is worth more than the order\n- An order that is changed after it was paid"
+        else -> "I looked at `src/api.ts:142` as well. The call there sends the mail address without cleaning it, so a space at the end made a second account. It is trimmed now, and a test covers it. Nothing else calls it, so the change is small and safe to take in with the rest of this work." }
+    private fun long(from: Int, pieces: Int) = (from until from + pieces).joinToString("\n\n", transform = ::piece)
+    private fun files() = JSONArray(listOf(doc("f-set", "changed", "settings.py"), doc("f-cart", "changed", "cart.py"), doc("f-api", "named", "src/api.ts:142"), doc("f-shot", "made", "login-shot.png"), doc("f-tsx", "made", "login.tsx")))
+    /** The chat to measure with: 60 turns, half of them long answers. */
+    private fun seedLong() { val now = now(); records["thread" to "t10"] = o("projectId" to "backend", "project" to "shop_backend", "branch" to "dev", "title" to "A long chat about totals", "state" to "done", "status" to "Done. 3 commits on dev.", "since" to now - 9_000_000, "updated" to now - 60_000, "mode" to "auto", "model" to "claude:claude-opus-5-6")
+        for (n in 1..60) records["turn" to "t10/$n"] = if (n % 2 == 1) o("threadId" to "t10", "n" to n, "by" to "me", "text" to "Question ${(n + 1) / 2}: why is the total wrong with two coupons, and does it touch the export?", "at" to now - (61 - n) * 120_000L, "done" to true)
+            else o("threadId" to "t10", "n" to n, "by" to "claude", "text" to "Answer ${n / 2}. " + long(n, 9 + n % 5), "at" to now - (61 - n) * 120_000L, "seconds" to 71, "steps" to JSONArray(listOf("Read 3 files", "Searched for get_setting", "Ran the tests")), "done" to true).apply { if (n % 4 == 0) put("files", files()).put("changes", JSONArray().put(o("id" to "c$n", "title" to "Coupons before shipping, part $n", "files" to 2, "added" to 14, "removed" to 5, "undone" to false))) } }
+    /** An answer that grows for a minute, once a second as the real one does. */
+    private fun grow(t: String) { val n = (turns(t).lastOrNull()?.second?.optInt("n") ?: 0) + 1; val key = "$t/$n"; val at = now(); val all = long(0, 40); stopped -= t; change("thread", t, "state" to "working", "status" to "Working", "since" to at, "updated" to at)
+        fun write(i: Int) { if (t in stopped) return; val done = i >= 60; tell("turn", key, o("threadId" to t, "n" to n, "by" to "claude", "text" to all.take(all.length * i / 60), "at" to at, "steps" to JSONArray(listOf("Read 3 files")), "seconds" to i, "done" to done).apply { if (done) put("files", files()) })
+            if (done) change("thread", t, "state" to "done", "status" to "Done.", "updated" to now()) else { change("thread", t, "status" to "Running the tests, $i of 63 passed"); pc.postDelayed({ write(i + 1) }, 1000) } }
+        write(1) }
+
     // ---------------- what comes when it is asked for ----------------
 
     private fun older(chat: String, before: Long): Boolean { val day = 86_400_000L; if (before < now() - 9 * day) return true
@@ -269,7 +290,7 @@ class FakeLink(val context: Context, private val listener: CloudListener) : Link
         issue(230, "Everything a ticket can hold", "bug", 1, "sam"); put("issueText", "SHOP-230", "text" to EVERYTHING, "moves" to moveList(), "pictures" to JSONArray(listOf(o("ref" to "pic1", "name" to "Checkout", "w" to 320, "h" to 205), o("ref" to "pic2", "name" to "In the app", "w" to 220, "h" to 220), o("ref" to "pic3", "name" to "", "w" to 320, "h" to 205))))
         put("comment", "SHOP-230/1", "issueKey" to "SHOP-230", "personId" to "omar", "who" to "Omar Haddad", "at" to now - hour, "text" to "**Tried it**: :white_check_mark: on *.py files\nsecond line\n\n:::panel warning\nNot on Safari\n:::\n\n- [x] web\n- [ ] app\n\n[file: log.txt]")
         put("card", "c5", "title" to "Everything a ticket can hold", "why" to ":::crew callout tone=\"warn\"\nOmar **asked** you `twice` :question:\n:::", "issueKey" to "SHOP-230", "personId" to "omar")
-        pr(404, "Send emails once", "email-lock", "omar", 31, 8, "reviews" to JSONArray(listOf(o("who" to "Sam Lee", "state" to "changes")))); pr(362, "Old payment page", "old-payment", "lina", 96, 410, "hidden" to true); pr(340, "Try a new cart", "cart-test", "omar", 1208, 77, "hidden" to true, "draft" to true); seedViews()
+        pr(404, "Send emails once", "email-lock", "omar", 31, 8, "reviews" to JSONArray(listOf(o("who" to "Sam Lee", "state" to "changes")))); pr(362, "Old payment page", "old-payment", "lina", 96, 410, "hidden" to true); pr(340, "Try a new cart", "cart-test", "omar", 1208, 77, "hidden" to true, "draft" to true); seedViews(); seedLong()
         // Things a newer or a broken PC could send.
         records["hologram" to "x"] = o("shine" to 3); records["issue" to "SHOP-1"] = o("statusKind" to 7, "due" to "soon", "title" to JSONObject.NULL, "status" to "Odd"); records["turn" to "t9/x"] = o("steps" to "none", "changes" to 5)
     }
