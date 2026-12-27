@@ -6,6 +6,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.selection.DisableSelection
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
@@ -33,13 +35,13 @@ private fun modeName(m: String) = when (m) { "readonly" -> "Read only"; "", "aut
     Column(Modifier.fillMaxSize()) {
         Head("Claude", find)
         if (names.size + links.size > 1) Chips(listOf("" to "All") + links.map { "+" + it.id to it.name } + names.map { it to it }, part, icons = links.associate { "+" + it.id to Icon.Link }) { part = it }
-        LazyColumn(Modifier.weight(1f), keptList(w.loaded && (w.talks.isNotEmpty() || !w.arriving)), contentPadding = PaddingValues(bottom = 96.dp)) {
-            if (!w.loaded || w.talks.isEmpty() && w.arriving) item("bones") { Spacer(Modifier.height(8.dp)); BoneList(5, tall = 82.dp) }
+        LazyColumn(Modifier.weight(1f).appears(w.loaded && (w.talks.isNotEmpty() || !w.arriving)), keptList(w.loaded && (w.talks.isNotEmpty() || !w.arriving)), contentPadding = PaddingValues(bottom = 96.dp)) {
+            if (!w.loaded || w.talks.isEmpty() && w.arriving) item("bones") { Arriving { Column { Spacer(Modifier.height(8.dp)); BoneList(5, tall = 82.dp) } } }
             else {
                 items(new, { "new " + it.id }) { r -> WaitCard(r, Modifier.animateItem().padding(horizontal = 16.dp, vertical = 5.dp)) }
                 if (all.isEmpty() && new.isEmpty()) item("none") { if (q.isNotEmpty()) Nothing("Nothing found") else Nothing("No chats yet", icon = Icon.Claude, button = "New chat") { s.go(Route("talk")) } }
                 listOf("Now" to all.filter { it.busy }, "Earlier" to all.filter { !it.busy }).forEach { (name, list) -> if (list.isNotEmpty()) {
-                    item("part $name") { Section(name) }
+                    item("part $name") { Section(name, Modifier.animateItem()) }
                     items(list, { it.id }, { "talk" }) { t -> Box(Modifier.animateItem()) { Part(t === list.first(), t === list.last()) { TalkRow(t, now) } } }
                 } }
             }
@@ -52,7 +54,7 @@ private fun modeName(m: String) = when (m) { "readonly" -> "Read only"; "", "aut
         if (t.project.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically) { if (t.link.isNotEmpty()) { Sign(Icon.Link, 14f, look.faint); Spacer(Modifier.width(6.dp)) }; Say(t.project, 13f, look.faint, lines = 1) }
         Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) { val c = when (t.state) { "working" -> look.accentText; "asks" -> look.warn; "failed" -> look.bad; else -> look.quiet }
             if (t.busy) { Spacer(Modifier.width(1.dp)); if (t.state == "working") LiveDot(c) else Box(Modifier.size(8.dp).clip(CircleShape).background(c)); Spacer(Modifier.width(7.dp)) }
-            Say(t.status.ifEmpty { when (t.state) { "working" -> "Working"; "asks" -> "Asks you a question"; "failed" -> "It stopped with an error"; else -> "Done" } }, 13.5f, c, if (t.busy) FontWeight.Medium else FontWeight.Normal, 1) }
+            Say(t.status.ifEmpty { when (t.state) { "working" -> "Working"; "asks" -> "Asks you a question"; "failed" -> "It stopped with an error"; else -> "Done" } }, 13.5f, c, if (t.busy) FontWeight.Medium else FontWeight.Normal, 1, Modifier.changes(t.state)) }
     }
 }
 /** A stopwatch, which only redraws itself. */
@@ -117,17 +119,18 @@ const val ABOUT = "\u001e"
             if (new) emptyList() else listOf("New chat here" to { s.go(Route("talk", "+" + t?.let { it.link.ifEmpty { it.projectId } }.orEmpty())) }, "Copy the last answer" to { s.copy(turns.lastOrNull { !it.mine }?.text.orEmpty()) }))
         Box(Modifier.weight(1f)) {
             // Upside down, so the newest part stays in place while it grows; one that is shorter than the screen still begins at the top.
-            LazyColumn(Modifier.fillMaxSize(), list, PaddingValues(top = 4.dp, bottom = 12.dp), reverseLayout = true, verticalArrangement = Arrangement.Top) {
-                item(Reading.END, "end") { Column(Modifier.fillMaxWidth().padding(top = 12.dp)) { Soft(shown[0], from = Alignment.Top) { Live(it) }; (stopping + answering).forEach { key(it.id) { WaitLine(it, Modifier.padding(horizontal = 20.dp), named = true) } } } }
+            // One selection for the whole chat, so that it goes on over the parts of an answer. Only what was written can be selected.
+            SelectionContainer { LazyColumn(Modifier.fillMaxSize(), list, PaddingValues(top = 4.dp, bottom = 12.dp), reverseLayout = true, verticalArrangement = Arrangement.Top) {
+                item(Reading.END, "end") { DisableSelection { Column(Modifier.fillMaxWidth().padding(top = 12.dp)) { Soft(shown[0], from = Alignment.Top) { Live(it) }; (stopping + answering).forEach { key(it.id) { WaitLine(it, Modifier.padding(horizontal = 20.dp), named = true) } } } } }
                 items(rows.size, { keys[it + 1] }, { kindOf(rows[it]) }) { n -> val r = rows[n]
-                    Box(Modifier.fillMaxWidth().arrives(remember { reading.new(keys[n + 1]) })) { when (r) { is Pending -> Mine(r.of.arg("text").ifEmpty { "A picture" }, r.of, r.above); is Bit.Mine -> Mine(r.turn.text, null, r.above); is Bit -> BitRow(r, works, n == bits!!.tail + pending.size && !r.turn.done) { undo = it } } }
+                    Box(Modifier.fillMaxWidth().arrives(remember { reading.new(keys[n + 1]) })) { when (r) { is Pending -> Mine(r.of.arg("text").ifEmpty { "A picture" }, r.of, r.above); is Bit.Mine -> Mine(r.turn.text, null, r.above); is Bit.Part -> BitRow(r, works, n == bits!!.tail + pending.size && !r.turn.done) { undo = it }; is Bit -> DisableSelection { BitRow(r, works, n == bits!!.tail + pending.size && !r.turn.done) { undo = it } } } }
                 }
-                if (turns.isEmpty() && asked.isEmpty()) item("none") {
+                if (turns.isEmpty() && asked.isEmpty()) item("none") { DisableSelection {
                     if (new) Column(Modifier.padding(top = 4.dp)) { links.values.sortedBy { it.name.lowercase() }.let { list -> if (list.isNotEmpty()) Section("Linked projects"); list.forEach { l -> Part(l === list.first(), l === list.last()) { PickRow(l.name, l.id == project, sub = l.projects.mapNotNull { projects[it]?.name }.joinToString(", "), lead = { Sign(Icon.Link, 20f, look.accentText) }) { project = l.id } } } }
                         Section("Project"); projects.values.sortedBy { it.name }.let { list -> list.forEach { p -> Part(p === list.first(), p === list.last()) { PickRow(p.name, p.id == project, sub = p.branch) { project = p.id } } } }; if (projects.isEmpty()) Nothing("No projects yet", icon = Icon.Folder) }
                     else Missing(fetch!!, "turn", id) { Column(Modifier.padding(20.dp), Arrangement.spacedBy(24.dp)) { Bones(lines = listOf(.7f, .5f)); Bones(lines = listOf(1f, .9f, .95f, .4f)) } }
-                }
-            }
+                } }
+            } }
             ToNewest(reading.far && turns.isNotEmpty(), works, Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp)) { run.launch { reading.toEnd(still) } }
         }
         Composer(text, { text = it }, when { ask != null -> if (ask.options.isEmpty()) "Write your answer" else "Or write your own answer"; works -> "Add to it while it works"; else -> "Ask Claude" }, aboutName, { about = "" }, mode, me?.models?.find { it.id == model }?.name ?: model, adding, permission || works && text.isBlank() && !adding.here,
@@ -144,8 +147,8 @@ private fun kindOf(r: Any): Any = when (r) { is Bit.Part -> r.block::class; is P
 
 /** What the person wrote, and under it how far it is on its way. */
 @Composable private fun Mine(text: String, r: Request?, above: Int) = Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = above.dp), horizontalAlignment = Alignment.End) {
-    Box(Modifier.widthIn(max = 290.dp).clip(RoundedCornerShape(18.dp)).background(look.card2).padding(horizontal = 17.dp, vertical = 10.dp)) { Rich(text, size = 15.5f) }
-    if (r != null && slow(r)) WaitLine(r) else Soft(r?.takeIf { it.step == Step.Waiting }) { Say("Sending", 12f, look.faint, modifier = Modifier.padding(top = 4.dp)) }
+    Box(Modifier.widthIn(max = 290.dp).clip(RoundedCornerShape(18.dp)).background(look.card2).padding(horizontal = 17.dp, vertical = 10.dp)) { Rich(text, size = 15.5f, selects = false) }
+    if (r != null) DisableSelection { if (slow(r)) WaitLine(r) else Soft(r.takeIf { it.step == Step.Waiting }) { Say("Sending", 12f, look.faint, modifier = Modifier.padding(top = 4.dp)) } }
 }
 /** One part of an answer. */
 @Composable private fun BitRow(b: Bit, works: Boolean, grows: Boolean, undo: (Change) -> Unit) { val s = shell; val x = b.turn; Column(Modifier.fillMaxWidth().padding(top = b.above.dp)) { when (b) {

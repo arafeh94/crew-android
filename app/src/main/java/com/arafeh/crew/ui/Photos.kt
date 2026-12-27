@@ -76,9 +76,9 @@ class Adding(private val file: MutableState<String?>, val busy: MutableState<Boo
     val at by remember(ref) { s.crew.heavy("picture", ref).map { r -> (r as? Picture)?.let(Pictures::read) }.flowOn(Dispatchers.Default) }.collectAsState(Pictures[ref]); return at }
 
 /** A picture of a record: the small one, which opens the full one. */
-@Composable fun Shot(p: Pic, modifier: Modifier = Modifier) { val s = shell; val b = rememberPicture(p.ref); val f = rememberFetch("picture", p.ref, b != null, true); val shape = RoundedCornerShape(12.dp)
-    if (b != null) Image(b.asImageBitmap(), p.name.ifEmpty { "Picture" }, modifier.tap(shape, "Open") { s.go(Route("picture", p.ref, p.name)) }.background(look.card2), contentScale = ContentScale.Crop)
-    else if (f == Fetch.Loading) Box(modifier.shimmer(shape))
+@Composable fun Shot(p: Pic, modifier: Modifier = Modifier) { val s = shell; val b = rememberPicture(p.ref); val f = rememberFetch("picture", p.ref, b != null, true); val shape = RoundedCornerShape(12.dp); val soft = Modifier.appears(b != null)
+    if (b != null) Image(b.asImageBitmap(), p.name.ifEmpty { "Picture" }, modifier.then(soft).tap(shape, "Open") { s.go(Route("picture", p.ref, p.name)) }.background(look.card2), contentScale = ContentScale.Crop)
+    else if (f == Fetch.Loading) Box(modifier.late().shimmer(shape))
     else Box(modifier.clip(shape).background(look.card2).tap(says = "Try again") { s.crew.open("picture", p.ref, force = true) }, Alignment.Center) { Sign(Icon.Camera, 22f, look.faint, "Picture that isn't here") }
 }
 /** As wide as the picture is, for a height of 96. */
@@ -92,7 +92,7 @@ class Adding(private val file: MutableState<String?>, val busy: MutableState<Boo
     Column(Modifier.fillMaxSize()) {
         Bar(name.ifEmpty { "Picture" }, if (big == null && small != null) when (f) { Fetch.Loading -> "Getting the full one"; Fetch.Away -> offTitle(s.world); is Fetch.Failed -> f.text } else null)
         Box(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(0.dp)).background(look.strip).pointerInput(Unit) { detectTapGestures(onDoubleTap = { if (zoom > 1f) { zoom = 1f; move = Offset.Zero } else zoom = 2.5f }) }.transformable(hand), Alignment.Center) {
-            (big ?: small)?.let { Image(it.asImageBitmap(), name.ifEmpty { "Picture" }, Modifier.fillMaxSize().graphicsLayer { scaleX = zoom; scaleY = zoom; translationX = move.x; translationY = move.y }) } ?: Missing(f, "picture", "$ref/full") { Box(Modifier.padding(24.dp).fillMaxWidth().height(260.dp).shimmer(RoundedCornerShape(14.dp))) }
+            (big ?: small)?.let { Image(it.asImageBitmap(), name.ifEmpty { "Picture" }, Modifier.fillMaxSize().graphicsLayer { scaleX = zoom; scaleY = zoom; translationX = move.x; translationY = move.y }) } ?: Missing(f, "picture", "$ref/full") { Box(Modifier.padding(24.dp).fillMaxWidth().height(260.dp).late().shimmer(RoundedCornerShape(14.dp))) }
         }
     }
 }

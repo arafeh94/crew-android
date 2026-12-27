@@ -41,8 +41,8 @@ private val kinds = listOf("todo", "doing", "review", "blocked", "done")
     Column(Modifier.fillMaxSize()) {
         Head("Board", find)
         Chips(listOf("all" to "Everyone", "me" to "Me", "blocked" to "Blocked", "due" to "Due soon"), part) { part = it }
-        LazyColumn(Modifier.weight(1f), keptList(w.loaded && (w.issues.isNotEmpty() || !w.arriving)), contentPadding = PaddingValues(bottom = 96.dp)) {
-            if (!w.loaded || w.issues.isEmpty() && w.arriving) item("bones") { Spacer(Modifier.height(8.dp)); BoneList(6) }
+        LazyColumn(Modifier.weight(1f).appears(w.loaded && (w.issues.isNotEmpty() || !w.arriving)), keptList(w.loaded && (w.issues.isNotEmpty() || !w.arriving)), contentPadding = PaddingValues(bottom = 96.dp)) {
+            if (!w.loaded || w.issues.isEmpty() && w.arriving) item("bones") { Arriving { Column { Spacer(Modifier.height(8.dp)); BoneList(6) } } }
             else if (groups.isEmpty()) item("none") { Nothing(if (q.isNotEmpty()) "Nothing found" else if (part == "blocked") "Nothing is blocked" else if (part == "due") "Nothing is due soon" else "No issues", icon = Icon.Board) }
             else groups.forEach { (id, list) ->
                 item("person $id", "person") { val p = w.people[id]
@@ -72,14 +72,14 @@ private val kinds = listOf("todo", "doing", "review", "blocked", "done")
         Head("Board", find) { Box { IconButton(Icon.Filter, if (set.isEmpty()) "Filter" else "Filter, ${set.size} set", if (set.isEmpty()) look.quiet else look.accentText, 23f) { sheet = true }
             if (set.isNotEmpty()) Box(Modifier.align(Alignment.TopEnd).padding(top = 5.dp, end = 4.dp).defaultMinSize(17.dp, 17.dp).clip(CircleShape).background(look.accent).padding(horizontal = 4.dp).clearAndSetSemantics { }, Alignment.Center) { Say("${set.size}", 11f, look.onAccent, Bold, 1) } } }
         if (b.views.size > 1) Chips(b.views.map { it.id to it.name.ifEmpty { "View" } }, from.id) { s.crew.board(it, null) }
-        if (set.isNotEmpty()) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) { set.forEach { (kind, text) -> key(kind) { Box(Modifier.heightIn(min = 48.dp).tap(says = "Remove") { set(Views.without(view, kind, from)) }, Alignment.Center) {
-            Row(Modifier.widthIn(max = 300.dp).heightIn(min = 32.dp).clip(RoundedCornerShape(8.dp)).background(look.soft(look.info)).padding(start = 12.dp, end = 10.dp), Arrangement.spacedBy(9.dp), Alignment.CenterVertically) { Say(text, 13f, look.info, Semi, 1, Modifier.weight(1f, false)); Sign(Icon.Close, 13f, look.info) } } } } }
+        Soft(set.ifEmpty { null }) { set -> Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) { set.forEach { (kind, text) -> key(kind) { Box(Modifier.heightIn(min = 48.dp).tap(says = "Remove") { set(Views.without(view, kind, from)) }, Alignment.Center) {
+            Row(Modifier.widthIn(max = 300.dp).heightIn(min = 32.dp).clip(RoundedCornerShape(8.dp)).background(look.soft(look.info)).padding(start = 12.dp, end = 10.dp), Arrangement.spacedBy(9.dp), Alignment.CenterVertically) { Say(text, 13f, look.info, Semi, 1, Modifier.weight(1f, false)); Sign(Icon.Close, 13f, look.info) } } } } } }
         if (wants && q.isEmpty() && w.loaded) when {
             w.on && (last?.step?.open == true || found == null && last?.step?.bad != true) -> Part("Looking for the rest on your PC", live = true); w.on && last?.step?.bad == true -> Part(last.text.ifEmpty { "Your PC couldn't look for the rest" })
             !w.on -> Part(offTitle(w) + if (found == null) ", so this is only a part" else ", as of ${s.times.since(found.at, now)}")
         }
-        LazyColumn(Modifier.weight(1f), keptList(w.loaded && (w.issues.isNotEmpty() || !w.arriving)), contentPadding = PaddingValues(bottom = 96.dp)) {
-            if (!w.loaded || w.issues.isEmpty() && w.arriving) item("bones") { Spacer(Modifier.height(8.dp)); BoneList(6) }
+        LazyColumn(Modifier.weight(1f).appears(w.loaded && (w.issues.isNotEmpty() || !w.arriving)), keptList(w.loaded && (w.issues.isNotEmpty() || !w.arriving)), contentPadding = PaddingValues(bottom = 96.dp)) {
+            if (!w.loaded || w.issues.isEmpty() && w.arriving) item("bones") { Arriving { Column { Spacer(Modifier.height(8.dp)); BoneList(6) } } }
             else if (parts.isEmpty()) item("none") { if (q.isEmpty() && set.isNotEmpty()) Nothing("Nothing fits these filters", icon = Icon.Board, button = "Clear") { set(from) } else Nothing(if (q.isNotEmpty()) "Nothing found" else "No issues", icon = Icon.Board) }
             else parts.forEach { p ->
                 if (view.groupBy != "none") item("part ${p.id}", "part") { Row(Modifier.fillMaxWidth().heightIn(min = 50.dp).padding(start = 17.dp, end = 20.dp, top = 10.dp, bottom = 10.dp).semantics(true) { heading() }, verticalAlignment = Alignment.CenterVertically) {
@@ -158,17 +158,17 @@ private fun counts(list: List<Issue>): String { for ((kind, name) in listOf("blo
     Column(Modifier.fillMaxSize()) {
         Bar(key, i?.let { w.jira[it.project]?.name ?: it.project } ?: "", listOf("Ask Claude" to { s.go(Route("talk", "", "$key: ${i?.title.orEmpty()}")) }, "Copy the key" to { s.copy(key) }, "Get it again" to { s.crew.open("issueText", key, force = true) }))
         Column(Modifier.weight(1f).verticalScroll(keptScroll(i != null && ready)).padding(bottom = 20.dp)) {
-            if (i == null && w.loaded) { if (fetch is Fetch.Loading) Bones(Modifier.padding(20.dp), listOf(.8f, .4f, 1f, .7f)) else Missing(fetch, "issueText", key) {} }
+            if (i == null && w.loaded) Missing(fetch, "issueText", key) { Bones(Modifier.padding(20.dp), listOf(.8f, .4f, 1f, .7f)) }
             if (i != null) {
                 Say(i.title, 21f, weight = Bold, height = 28f, modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 12.dp))
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
-                    Fact("Status", i.status, kindColor(i.statusKind), Modifier.weight(1f)) { move = true }
-                    Fact("Assignee", if (i.personId.isEmpty()) "Nobody" else w.people[i.personId]?.short ?: "Somebody else", look.text, Modifier.weight(1f)) { assign = true }
+                    Fact("Status", i.status, kindColor(i.statusKind), Modifier.weight(1f), changes.any { it.act == Act.IssueMove && it.step.open }) { move = true }
+                    Fact("Assignee", if (i.personId.isEmpty()) "Nobody" else w.people[i.personId]?.short ?: "Somebody else", look.text, Modifier.weight(1f), changes.any { it.act == Act.IssueAssign && it.step.open }) { assign = true }
                 }
                 changes.forEach { if (slow(it)) WaitLine(it, Modifier.padding(horizontal = 20.dp), named = true) }
                 Label("Description")
                 if (text == null) Missing(fetch, "issueText", key) { Bones(Modifier.padding(horizontal = 20.dp)) } else if (!ready) Bones(Modifier.padding(horizontal = 20.dp))
-                else {
+                else Column(Modifier.appears(ready)) {
                     if (text.text.isBlank() && text.pictures.isEmpty()) Say("No description", 15f, look.faint, modifier = Modifier.padding(horizontal = 20.dp)) else Rich(text.text, Modifier.padding(horizontal = 20.dp), from = Source.Description, pictures = text.pictures)
                 }
                 Label("Comments", if (comments.isEmpty()) null else "${comments.size}")
@@ -183,8 +183,8 @@ private fun counts(list: List<Issue>): String { for ((kind, name) in listOf("blo
     if (assign) AssignSheet(key) { assign = false }
 }
 @Composable private fun Label(text: String, end: String? = null) = Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 9.dp)) { Say(text, 14f, look.quiet, Semi, modifier = Modifier.weight(1f)); if (end != null) Say(end, 14f, look.quiet) }
-@Composable private fun Fact(name: String, value: String, color: Color, modifier: Modifier, act: () -> Unit) = Row(modifier.heightIn(min = 62.dp).tap(androidx.compose.foundation.shape.RoundedCornerShape(14.dp), "Change", act = act).background(look.card).padding(start = 16.dp, end = 13.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-    Column(Modifier.weight(1f)) { Say(name, 12.5f, look.quiet); Say(value, 16f, color, Semi, 1) }; Sign(Icon.Down, 18f, look.quiet)
+@Composable private fun Fact(name: String, value: String, color: Color, modifier: Modifier, busy: Boolean, act: () -> Unit) = Row(modifier.heightIn(min = 62.dp).tap(androidx.compose.foundation.shape.RoundedCornerShape(14.dp), "Change", act = act).background(look.card).padding(start = 16.dp, end = 13.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Column(Modifier.weight(1f)) { Row(verticalAlignment = Alignment.CenterVertically) { Say(name, 12.5f, look.quiet); if (busy) { Spacer(Modifier.width(7.dp)); LiveDot(look.accentText, 7.dp) } }; Say(value, 16f, color, Semi, 1, Modifier.changes(value)) }; Sign(Icon.Down, 18f, look.quiet)
 }
 @Composable private fun CommentRow(who: String, id: String, at: String, text: String, pictures: List<Pic> = emptyList(), under: @Composable () -> Unit) = Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 14.dp)) {
     Face(who, id.ifEmpty { who }, 28.dp)

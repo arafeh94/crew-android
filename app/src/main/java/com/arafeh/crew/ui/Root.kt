@@ -5,7 +5,11 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.*
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.SeekableTransitionState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.rememberTransition
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -23,6 +27,8 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -37,6 +43,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.arafeh.crew.*
 import com.arafeh.crew.R
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 
 private class Tab(val id: String, val name: String, val icon: Icon)
 private val tabs = listOf(Tab("inbox", "Inbox", Icon.Inbox), Tab("board", "Board", Icon.Board), Tab("claude", "Claude", Icon.Claude), Tab("chat", "Chat", Icon.Comment), Tab("more", "More", Icon.Dots))
@@ -48,18 +56,26 @@ private val pagesSaver = listSaver<androidx.compose.runtime.snapshots.SnapshotSt
     var tab by rememberSaveable { mutableStateOf("inbox") }; val pages = rememberSaveable(saver = pagesSaver) { mutableStateListOf() }; val kept = rememberSaveableStateHolder(); var person by rememberSaveable { mutableStateOf(false) }
     val s = remember(crew, times) { Shell(crew, state, times, context, { r -> if (pages.lastOrNull() != r) pages.add(r) }, { if (pages.isNotEmpty()) { kept.removeState("${pages.size - 1} ${pages.last().save()}"); pages.removeAt(pages.lastIndex) } }, { r -> if (pages.isEmpty()) pages.add(r) else if (pages.last() != r) { kept.removeState("${pages.size - 1} ${pages.last().save()}"); pages[pages.lastIndex] = r } }) }
     LaunchedEffect(start.value) { start.value?.let { r -> pages.clear(); person = false; if (r.id.isEmpty() && r.more.isEmpty() && tabs.any { it.id == r.name }) tab = r.name else pages.add(r) } }
-    CompositionLocalProvider(LocalShell provides s, LocalKnown provides rememberKnown(s)) { Box(Modifier.fillMaxSize().background(look.page)) {
+    CompositionLocalProvider(LocalShell provides s, LocalKnown provides rememberKnown(s)) { val scope = rememberCoroutineScope(); Box(Modifier.fillMaxSize().background(look.page)) {
         if (!w.signedIn) { LaunchedEffect(Unit) { pages.clear(); tab = "inbox" }; return@Box SignInScreen() }
         val top = pages.lastOrNull()
         LaunchedEffect(top, tab, s.talk) { val at = when (top?.name) { "issue" -> "issueText" to top.id; "talk" -> "thread" to s.talk.ifEmpty { top.id }; "chat" -> "chat" to top.id; "output" -> "output" to top.id; "pr" -> "prText" to top.id; else -> null }; if (at == null || at.second.isEmpty() || at.second.startsWith("+")) crew.look(null) else crew.look(at.first, at.second) }
-        BackHandler(pages.isNotEmpty() || tab != "inbox") { if (pages.isNotEmpty()) s.back() else tab = "inbox" }
+        BackHandler(pages.isEmpty() && tab != "inbox") { tab = "inbox" }
+        val here = pages.size to top; val move = remember { SeekableTransitionState(here) }; var pulled by remember { mutableStateOf(false) }
+        LaunchedEffect(here) { if (move.currentState != here || move.targetState != here) move.animateTo(here) }
+        // The page follows the finger at the edge of the screen, and goes or stays when it lets go.
+        PredictiveBackHandler(pages.isNotEmpty()) { finger -> val under = pages.size - 1 to pages.getOrNull(pages.size - 2)
+            try { finger.collect { if (move.currentState == here) { pulled = true; move.seekTo(it.progress * .45f, under) } }; s.back() } catch (e: CancellationException) { if (pulled) scope.launch { move.animateTo(here) }; throw e } finally { pulled = false } }
         val bad = w.requests.filter { it.step.bad && !it.seen && !it.act.quiet && !told(it, top) }
         // Above the page and not over it, so that it never covers what is being written.
-        Column(Modifier.fillMaxSize()) { if (bad.isNotEmpty()) Trouble(bad)
-        AnimatedContent(pages.size to top, Modifier.weight(1f).then(if (bad.isNotEmpty()) Modifier.consumeWindowInsets(WindowInsets.statusBars) else Modifier), {
+        val trouble = remember { MutableTransitionState(false) }.apply { targetState = bad.isNotEmpty() }; val told = remember { arrayOf(bad) }; if (bad.isNotEmpty()) told[0] = bad; val over = trouble.currentState || trouble.targetState
+        Column(Modifier.fillMaxSize()) { if (over) Box(Modifier.defaultMinSize(minHeight = WindowInsets.statusBars.asPaddingValues().calculateTopPadding())) { androidx.compose.animation.AnimatedVisibility(trouble, enter = fadeIn(Motion.medium()) + expandVertically(Motion.medium()), exit = fadeOut(Motion.leave()) + shrinkVertically(Motion.medium())) { Trouble(told[0]) } }
+        rememberTransition(move, "page").AnimatedContent(Modifier.weight(1f).then(if (over) Modifier.consumeWindowInsets(WindowInsets.statusBars) else Modifier), {
+            // A page comes over the one before it from the side, and goes back there. The one under it moves a little, so both belong together.
             val deeper = targetState.first > initialState.first; val same = targetState.first == initialState.first
-            if (same) fadeIn(tween(120)) togetherWith fadeOut(tween(90)) else (slideInHorizontally(tween(220)) { if (deeper) it / 6 else -it / 12 } + fadeIn(tween(180))) togetherWith (slideOutHorizontally(tween(180)) { if (deeper) -it / 12 else it / 6 } + fadeOut(tween(120)))
-        }, label = "page") { (depth, page) ->
+            (if (same) fadeIn(Motion.small()) togetherWith fadeOut(Motion.small()) else slideInHorizontally(Motion.page(!deeper)) { if (deeper) it else -it / 4 } togetherWith slideOutHorizontally(Motion.page(!deeper)) { if (deeper) -it / 4 else it })
+                .apply { targetContentZIndex = targetState.first.toFloat() } using null
+        }) { (depth, page) ->
             if (page == null) Home(tab, { tab = it }, kept, person, { person = it })
             else kept.SaveableStateProvider("${depth - 1} ${page.save()}") { Column(Modifier.fillMaxSize().background(look.page)) { Page(page) } }
         }
@@ -74,17 +90,21 @@ private val pagesSaver = listSaver<androidx.compose.runtime.snapshots.SnapshotSt
 @Composable private fun Home(tab: String, set: (String) -> Unit, kept: androidx.compose.runtime.saveable.SaveableStateHolder, person: Boolean, setPerson: (Boolean) -> Unit) { val s = shell; val w = s.world
     Column(Modifier.fillMaxSize().background(look.page)) {
         Box(Modifier.weight(1f).fillMaxWidth()) {
-            kept.SaveableStateProvider("tab $tab") { when (tab) { "board" -> BoardScreen(); "claude" -> TalksScreen(); "chat" -> ChatsScreen(person) { setPerson(false) }; "more" -> MoreScreen(); else -> InboxScreen() } }
+            AnimatedContent(tab, transitionSpec = { fadeIn(Motion.medium()) togetherWith fadeOut(Motion.leave()) using null }, label = "tab") { tab -> kept.SaveableStateProvider("tab $tab") { when (tab) { "board" -> BoardScreen(); "claude" -> TalksScreen(); "chat" -> ChatsScreen(person) { setPerson(false) }; "more" -> MoreScreen(); else -> InboxScreen() } } }
             if (tab != "more") Fab(when (tab) { "claude" -> "New chat with Claude"; "chat" -> "New chat"; else -> "New issue" }, Modifier.align(Alignment.BottomEnd)) { when (tab) { "claude" -> s.go(Route("talk")); "chat" -> setPerson(true); else -> s.go(Route("new")) } }
         }
         Column(Modifier.fillMaxWidth().background(look.strip).navigationBarsPadding()) { Rule(0.dp, 0.dp); Row(Modifier.fillMaxWidth()) { tabs.forEach { t -> val on = t.id == tab; val n = when (t.id) { "inbox" -> w.cards.size; "chat" -> w.chats.values.count { it.unread }; else -> 0 }
             Column(Modifier.weight(1f).heightIn(min = 65.dp).clickable(remember { MutableInteractionSource() }, null) { set(t.id) }.clearAndSetSemantics { role = Role.Tab; selected = on; contentDescription = t.name + if (n > 0) ", $n new" else "" }.padding(top = 8.dp, bottom = 5.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Box { Box(Modifier.size(56.dp, 30.dp).clip(RoundedCornerShape(15.dp)).background(if (on) look.soft(look.accentText) else look.strip), Alignment.Center) { Sign(t.icon, 22f, if (on) look.accentText else look.quiet) }
-                    if (n > 0) Box(Modifier.align(Alignment.TopCenter).offset(13.dp, (-2).dp).defaultMinSize(16.dp, 16.dp).clip(CircleShape).background(look.accent).padding(horizontal = 4.dp), Alignment.Center) { Say(if (n > 99) "99+" else "$n", 10.5f, look.onAccent, Semi, 1) } }
+                Box { Box(Modifier.size(56.dp, 30.dp).clip(RoundedCornerShape(15.dp)).pill(on), Alignment.Center) { Sign(t.icon, 22f, if (on) look.accentText else look.quiet) }
+                    Badge(n, Modifier.align(Alignment.TopCenter).offset(13.dp, (-2).dp)) }
                 Say(t.name, 11.5f, if (on) look.text else look.quiet, if (on) Semi else FontWeight.Medium, 1, Modifier.padding(top = 4.dp))
             } } } }
     }
 }
+/** The fill behind the chosen tab grows from its middle. */
+@Composable private fun Modifier.pill(on: Boolean): Modifier { val far = animateFloatAsState(if (on) 1f else 0f, Motion.medium(), label = "tab"); val c = look.soft(look.accentText); return drawBehind { val f = far.value; if (f > 0f) { val w = size.width * (.4f + .6f * f); drawRect(c.copy(alpha = c.alpha * f), androidx.compose.ui.geometry.Offset((size.width - w) / 2, 0f), androidx.compose.ui.geometry.Size(w, size.height)) } } }
+@Composable private fun Badge(n: Int, modifier: Modifier) { val last = remember { intArrayOf(n) }; if (n > 0) last[0] = n
+    AnimatedVisibility(n > 0, modifier, fadeIn(Motion.small()) + scaleIn(Motion.medium(), .5f), fadeOut(Motion.leave()) + scaleOut(Motion.small(), .5f)) { Box(Modifier.defaultMinSize(16.dp, 16.dp).clip(CircleShape).background(look.accent).padding(horizontal = 4.dp), Alignment.Center) { val m = last[0]; Say(if (m > 99) "99+" else "$m", 10.5f, look.onAccent, Semi, 1, Modifier.changes(m)) } } }
 @Composable private fun Fab(says: String, modifier: Modifier, act: () -> Unit) = Box(modifier.padding(end = 20.dp, bottom = 16.dp).size(56.dp).tap(RoundedCornerShape(18.dp), act = act).background(look.accent), Alignment.Center) { Sign(Icon.Plus, 26f, look.onAccent, says) }
 
 /** A request that didn't work, when the page on screen doesn't say so itself. */

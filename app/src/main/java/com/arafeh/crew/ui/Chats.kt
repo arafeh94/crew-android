@@ -22,8 +22,8 @@ import kotlinx.coroutines.launch
     Column(Modifier.fillMaxSize()) {
         Head("Chat", find)
         Chips(listOf("all" to "All", "unread" to "Unread", "people" to "People", "groups" to "Groups"), part) { part = it }
-        LazyColumn(Modifier.weight(1f), keptList(w.loaded && (w.chats.isNotEmpty() || !w.arriving)), contentPadding = PaddingValues(bottom = 96.dp)) {
-            if (!w.loaded || w.chats.isEmpty() && w.arriving) item("bones") { Spacer(Modifier.height(8.dp)); BoneList(6, true, 68.dp) }
+        LazyColumn(Modifier.weight(1f).appears(w.loaded && (w.chats.isNotEmpty() || !w.arriving)), keptList(w.loaded && (w.chats.isNotEmpty() || !w.arriving)), contentPadding = PaddingValues(bottom = 96.dp)) {
+            if (!w.loaded || w.chats.isEmpty() && w.arriving) item("bones") { Arriving { Column { Spacer(Modifier.height(8.dp)); BoneList(6, true, 68.dp) } } }
             else if (all.isEmpty()) item("none") { Nothing(if (q.isNotEmpty()) "Nothing found" else if (part == "unread") "All read" else "No chats yet", icon = Icon.Comment) }
             else items(all, { it.id }, { "chat" }) { c -> Box(Modifier.animateItem()) { ChatRow(c, now) } }
         }
@@ -72,7 +72,7 @@ fun lastLine(c: Chat, w: World): String { val me = c.lastWho == Overlay.ME || c.
             if (messages.isEmpty() && sent.isEmpty()) item("none") { if (fetch == null || c != null && c.last.isEmpty()) Nothing("Say hello", icon = Icon.Comment) else Missing(fetch, "message", id) { BubbleBones() } }
         }
         WriteBar(text, { text = it }, "Message ${if (group) name else name.substringBefore(' ')}", (text.isNotBlank() || adding.here) && !adding.busy.value, { IconButton(Icon.Plus, "Add a picture", look.quiet, act = adding.pick) }, { IconButton(Icon.Smile, "Emoji", look.quiet, 21f) { smiles = !smiles } },
-            { if (adding.here || adding.busy.value || adding.failed.value) Added(adding, 64.dp, Modifier.padding(start = 20.dp, top = 10.dp)); if (smiles) Smiles { text += it } }) {
+            { if (adding.here || adding.busy.value || adding.failed.value) Added(adding, 64.dp, Modifier.padding(start = 20.dp, top = 10.dp)); Soft(Unit.takeIf { smiles }) { Smiles { text += it } } }) {
             if (s.send(Wishes.say(id.ifEmpty { null }, p, name.substringBefore(' '), text.trim(), adding.read())) != null) { text = ""; adding.clear(); smiles = false; run.launch { reading.toEnd(true) } }
         }
     }
@@ -118,7 +118,7 @@ fun teamsLink(chat: String?) = if (chat != null && Regex("19:[A-Za-z0-9_.@-]{5,2
         Say(i.title, 14.5f, weight = FontWeight.Medium, lines = 3, height = 20f, modifier = Modifier.padding(top = 5.dp))
     }
 }
-@Composable private fun BubbleBones() = Column(Modifier.fillMaxWidth().padding(16.dp), Arrangement.spacedBy(14.dp)) { listOf(.7f to false, .5f to false, .6f to true, .45f to false, .55f to true).forEach { (wide, mine) -> Box(Modifier.fillMaxWidth(), if (mine) Alignment.CenterEnd else Alignment.CenterStart) { Box(Modifier.fillMaxWidth(wide).height(46.dp).shimmer(RoundedCornerShape(18.dp))) } } }
+@Composable private fun BubbleBones() = Column(Modifier.fillMaxWidth().late().padding(16.dp), Arrangement.spacedBy(14.dp)) { listOf(.7f to false, .5f to false, .6f to true, .45f to false, .55f to true).forEach { (wide, mine) -> Box(Modifier.fillMaxWidth(), if (mine) Alignment.CenterEnd else Alignment.CenterStart) { Box(Modifier.fillMaxWidth(wide).height(46.dp).shimmer(RoundedCornerShape(18.dp))) } } }
 
 private val smileys = listOf("\uD83D\uDC4D", "\uD83D\uDE42", "\uD83D\uDE04", "\uD83D\uDE02", "\uD83D\uDE4F", "\u2764\uFE0F", "\uD83C\uDF89", "\uD83D\uDC4F", "\uD83D\uDD25", "\u2705", "\uD83D\uDC40", "\uD83E\uDD14", "\uD83D\uDE05", "\uD83D\uDE22", "\uD83D\uDE80", "\uD83D\uDCAA")
 @OptIn(ExperimentalLayoutApi::class)

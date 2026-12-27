@@ -71,7 +71,8 @@ sealed interface Fetch { data object Loading : Fetch; data object Away : Fetch; 
 }
 /** In place of a record that isn't here. */
 @Composable fun Missing(f: Fetch, t: String, k: String, bones: @Composable () -> Unit) { val s = shell; when (f) {
-    Fetch.Loading -> bones()
+    // Which of the two it is, the PC says itself when it takes the question.
+    Fetch.Loading -> Waiting(if (s.world.opened(t, k)?.step == Step.Working) "Your PC is still working on it" else "Still waiting for your PC", bones = bones)
     Fetch.Away -> Nothing(if (s.world.reach == Reach.NoInternet) "No internet" else "Your PC is off", icon = Icon.Pc, sub = "This isn't on your phone yet.")
     is Fetch.Failed -> Nothing("It didn't come", sub = f.text.ifEmpty { null }, button = "Try again") { s.crew.open(t, k, force = true) }
 } }
@@ -88,7 +89,7 @@ sealed interface Fetch { data object Loading : Fetch; data object Away : Fetch; 
 /** A request that is on its way, as its own card. */
 @Composable fun WaitCard(r: Request, modifier: Modifier = Modifier) { val s = shell
     Panel(modifier, 14.dp) { Row(Modifier.fillMaxWidth().heightIn(min = 68.dp).padding(start = 15.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Sign(if (r.step.bad) Icon.Close else Icon.Clock, 22f, if (r.step.bad) look.bad else look.quiet)
+        if (r.step == Step.Working || r.step == Step.Waiting && s.world.on) Box(Modifier.width(22.dp), Alignment.Center) { LiveDot(look.accentText, 10.dp) } else Sign(if (r.step.bad) Icon.Close else Icon.Clock, 22f, if (r.step.bad) look.bad else look.quiet)
         Column(Modifier.weight(1f).padding(start = 13.dp, end = 8.dp)) { Say(r.label, 15f, weight = Semi, lines = 1); Say(waits(r), 13f, if (r.step.bad) look.bad else look.quiet, lines = 3) }
         if (r.step == Step.Waiting) TextBtn("Cancel") { s.crew.cancel(r.id) } else if (r.step.bad) { TextBtn("Try again") { s.crew.again(r) }; IconButton(Icon.Close, "Remove", look.quiet, 18f) { s.crew.remove(r.id) } }
     } }
@@ -96,6 +97,7 @@ sealed interface Fetch { data object Loading : Fetch; data object Away : Fetch; 
 /** The same in one line, under the thing it is about. */
 @Composable fun WaitLine(r: Request, modifier: Modifier = Modifier, named: Boolean = false) { val s = shell
     Row(modifier.heightIn(min = 32.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (r.step == Step.Working || r.step == Step.Waiting && s.world.on) { LiveDot(look.accentText, 7.dp); Spacer(Modifier.width(7.dp)) }
         Say(if (!named) waits(r) else if (r.step.open) r.label + ": " + waits(r).replaceFirstChar(Char::lowercase) else r.label + "\n" + waits(r), 12.5f, if (r.step.bad) look.bad else look.faint, lines = 4, modifier = Modifier.weight(1f, false))
         if (r.step == Step.Waiting) TextBtn("Cancel") { s.crew.cancel(r.id) } else if (r.step.bad) { TextBtn("Try again") { s.crew.again(r) }; TextBtn("Remove") { s.crew.remove(r.id) } }
     }

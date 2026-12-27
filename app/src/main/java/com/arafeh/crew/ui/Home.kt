@@ -30,20 +30,20 @@ import com.arafeh.crew.*
     Column(Modifier.fillMaxSize()) {
         Head("Inbox", find)
         if (!find.value.isNullOrBlank()) SearchAll(find.value!!.trim())
-        else LazyColumn(Modifier.weight(1f), keptList(w.loaded && (w.me != null || !w.arriving)), PaddingValues(top = 8.dp, bottom = 96.dp)) {
+        else LazyColumn(Modifier.weight(1f).appears(w.loaded && (w.me != null || !w.arriving)), keptList(w.loaded && (w.me != null || !w.arriving)), PaddingValues(top = 8.dp, bottom = 96.dp)) {
             item("top") { Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp)) { when {
-                !w.loaded || w.me == null && (w.arriving || w.reach == Reach.On || w.reach == Reach.Checking) -> Panel { Column(Modifier.padding(18.dp), Arrangement.spacedBy(20.dp)) { Bones(lines = listOf(.5f, .3f)); Bones(lines = listOf(.6f, .4f)); Bones(lines = listOf(.5f)) } }
+                !w.loaded || w.me == null && (w.arriving || w.reach == Reach.On || w.reach == Reach.Checking) -> Arriving { Panel(Modifier.late()) { Column(Modifier.padding(18.dp), Arrangement.spacedBy(20.dp)) { Bones(lines = listOf(.5f, .3f)); Bones(lines = listOf(.6f, .4f)); Bones(lines = listOf(.5f)) } } }
                 w.pc == null -> NoPcCard()
                 w.reach == Reach.Off || w.reach == Reach.NoInternet -> OffCard(now)
                 else -> ClockCard(now) { clockIn = true }
             } } }
             items(waiting, { "wait " + it.id }) { if (slow(it)) WaitCard(it, Modifier.animateItem().padding(horizontal = 16.dp).padding(bottom = 10.dp)) }
-            if (!w.loaded || w.me == null && w.arriving) item("bones") { Section("For you"); BoneList(3, tall = 120.dp) }
+            if (!w.loaded || w.me == null && w.arriving) item("bones") { Arriving { Column { Section("For you"); BoneList(3, tall = 120.dp) } } }
             else {
                 if (cards.isNotEmpty()) item("for you") { Section("For you") }
                 items(cards, { "card " + it.id }, { "card" }) { c -> InboxCard(c, Modifier.animateItem().padding(horizontal = 16.dp).padding(bottom = 10.dp)) { assign = c.issueKey } }
                 days.forEach { (d, list) ->
-                    item("day $d") { Section(s.times.day(d, s.times.day(now))) }
+                    item("day $d") { Section(s.times.day(d, s.times.day(now)), Modifier.animateItem()) }
                     items(list, { "at " + it.id }, { "activity" }) { ActivityRow(it, Modifier.animateItem()) }
                 }
                 if (cards.isEmpty() && days.isEmpty() && w.pc != null) item("empty") { Nothing("Nothing waits for you", icon = Icon.Inbox) }
@@ -58,12 +58,12 @@ import com.arafeh.crew.*
     Panel {
         val c = me?.clock ?: Clock("out", 0, ""); val moving = w.going["me|me"]?.step?.open == true; val can = w.on && !moving && me?.clockReady != false; val place = c.place.ifEmpty { me?.place.orEmpty() }
         Row(Modifier.fillMaxWidth().heightIn(min = 70.dp).padding(start = 16.dp, end = 16.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-            Box(Modifier.width(20.dp), Alignment.Center) { if (c.state == "out") Sign(Icon.Clock, 22f, look.quiet) else Box(Modifier.size(12.dp).clip(CircleShape).background(if (c.state == "in") look.ok else look.warn)) }
+            Box(Modifier.width(20.dp), Alignment.Center) { if (c.state == "out") Sign(Icon.Clock, 22f, look.quiet) else Box(Modifier.size(12.dp).clip(CircleShape).fill(if (c.state == "in") look.ok else look.warn)) }
             val since = if (c.since > 0) Times.span(now - c.since) else ""
             Column(Modifier.weight(1f).padding(start = 4.dp).then(if (c.state == "out") Modifier.tap(RoundedCornerShape(8.dp), "Choose the place", on = can, act = clockIn) else Modifier)) {
-                Say(when (c.state) { "in" -> listOf(place, since).filter { it.isNotEmpty() }.joinToString(", ").ifEmpty { "Clocked in" }; "break" -> "On break, $since".removeSuffix(", "); else -> "Not clocked in" }, 15.5f, weight = Semi, lines = 2)
+                Say(when (c.state) { "in" -> listOf(place, since).filter { it.isNotEmpty() }.joinToString(", ").ifEmpty { "Clocked in" }; "break" -> "On break, $since".removeSuffix(", "); else -> "Not clocked in" }, 15.5f, weight = Semi, lines = 2, modifier = Modifier.changes(c.state))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Say(when { moving -> "Sending"; me?.clockReady == false -> "Not ready on your PC"; c.state == "out" -> place.ifEmpty { "Choose a place" }; c.since == 0L -> ""; c.state == "in" -> "In since ${s.times.since(c.since, now)}"; else -> "Since ${s.times.since(c.since, now)}" }, 13f, look.quiet, lines = 1)
+                    if (moving) { LiveDot(look.accentText); Spacer(Modifier.width(7.dp)) }; Say(when { moving -> "Sending"; me?.clockReady == false -> "Not ready on your PC"; c.state == "out" -> place.ifEmpty { "Choose a place" }; c.since == 0L -> ""; c.state == "in" -> "In since ${s.times.since(c.since, now)}"; else -> "Since ${s.times.since(c.since, now)}" }, 13f, look.quiet, lines = 1)
                     if (c.state == "out" && !moving && me?.clockReady != false) Sign(Icon.Down, 14f, look.quiet, modifier = Modifier.padding(start = 5.dp))
                 }
             }
@@ -193,8 +193,8 @@ private fun order(state: String) = when (state) { "in" -> 0; "break" -> 1; else 
     Column(Modifier.fillMaxSize()) {
         SubHead("Team", find)
         if (off == null && w.people.isNotEmpty()) Chips(listOf("all" to "All ${w.team.size}", "in" to "${w.team.count { it.state == "in" }} online", "break" to "${w.team.count { it.state == "break" }} break", "out" to "${w.team.count { it.state == "out" }} offline"), part, mapOf("in" to "in", "break" to "break", "out" to "out")) { part = it }
-        LazyColumn(Modifier.weight(1f), keptList(w.loaded && (w.people.isNotEmpty() || !w.arriving)), contentPadding = PaddingValues(bottom = 24.dp)) {
-            if (!w.loaded || w.people.isEmpty() && w.arriving) item("bones") { Spacer(Modifier.height(8.dp)); BoneList(6, true, 60.dp) }
+        LazyColumn(Modifier.weight(1f).appears(w.loaded && (w.people.isNotEmpty() || !w.arriving)), keptList(w.loaded && (w.people.isNotEmpty() || !w.arriving)), contentPadding = PaddingValues(bottom = 24.dp)) {
+            if (!w.loaded || w.people.isEmpty() && w.arriving) item("bones") { Arriving { Column { Spacer(Modifier.height(8.dp)); BoneList(6, true, 60.dp) } } }
             else if (all.isEmpty()) item("none") { Nothing(if (find.value.isNullOrBlank()) "Nobody here yet" else "Nothing found", icon = Icon.User) }
             else if (off != null) group("As of ${s.times.since(off, now)}", all, off, now)
             else groups.forEach { (id, name) -> val list = all.filter { it.state == id }; if ((part == "all" || part == id) && list.isNotEmpty()) group(name, list, null, now) }
@@ -203,7 +203,7 @@ private fun order(state: String) = when (state) { "in" -> 0; "break" -> 1; else 
 }
 /** Rows of one card, each with its own key, so one that changes doesn't redraw the others. */
 private fun LazyListScope.group(name: String, list: List<Person>, off: Long?, now: Long) {
-    item("group $name") { Section(name) }
+    item("group $name") { Section(name, Modifier.animateItem()) }
     items(list, { it.id }, { "person" }) { p -> Box(Modifier.animateItem()) { Part(p === list.first(), p === list.last(), 60.dp) { PersonRow(p, off, now) } } }
 }
 /** One row of a card whose rows are list items of their own. */

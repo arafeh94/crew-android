@@ -33,12 +33,12 @@ private fun runs(p: Project, going: Request?, off: Long?, times: Times, now: Lon
 
 @Composable fun ProjectsScreen() { val s = shell; val w = s.world; val now = rememberNow(); val all = remember(w.projects) { w.projects.values.sortedWith(compareBy({ when (it.state) { "running" -> 0; else -> 1 } }, { it.name })) }
     Column(Modifier.fillMaxSize()) { SubHead("Projects"); OffLine()
-        LazyColumn(Modifier.weight(1f), keptList(w.loaded && (w.projects.isNotEmpty() || !w.arriving)), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (!w.loaded || w.projects.isEmpty() && w.arriving) item("bones") { BoneList(4, tall = 92.dp) } else if (all.isEmpty()) item("none") { Nothing("No projects yet", icon = Icon.Folder) }
+        LazyColumn(Modifier.weight(1f).appears(w.loaded && (w.projects.isNotEmpty() || !w.arriving)), keptList(w.loaded && (w.projects.isNotEmpty() || !w.arriving)), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (!w.loaded || w.projects.isEmpty() && w.arriving) item("bones") { Arriving { Column { BoneList(4, tall = 92.dp) } } } else if (all.isEmpty()) item("none") { Nothing("No projects yet", icon = Icon.Folder) }
             else items(all, { it.id }) { p -> val going = w.going["project|${p.id}"]; val failed = w.of("project|${p.id}", Act.ProjectStart, Act.ProjectStop).lastOrNull()?.takeIf { it.step.bad }
                 Panel(Modifier.animateItem(), act = { s.go(Route("output", p.id)) }) { Row(Modifier.fillMaxWidth().heightIn(min = 92.dp).padding(start = 16.dp, end = 12.dp, top = 11.dp, bottom = 11.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f).padding(end = 10.dp)) { Say(p.name, 16.5f, weight = Semi, lines = 1); Row(Modifier.padding(top = 2.dp), Arrangement.spacedBy(5.dp), Alignment.CenterVertically) { Sign(Icon.Branch, 14f, look.faint); Say(p.branch, 13f, look.quiet, lines = 1) }
-                        Row(Modifier.padding(top = 4.dp), Arrangement.spacedBy(9.dp), Alignment.CenterVertically) { if (going != null) LiveDot(look.accentText) else Box(Modifier.size(8.dp).clip(CircleShape).background(runColor(p))); Say(failed?.text ?: runs(p, going, w.asOf, s.times, now), 13f, if (failed != null || p.state == "failed" && going == null) look.bad else look.quiet, lines = 2) } }
+                        Row(Modifier.padding(top = 4.dp), Arrangement.spacedBy(9.dp), Alignment.CenterVertically) { if (going != null) LiveDot(look.accentText) else Box(Modifier.size(8.dp).clip(CircleShape).fill(runColor(p))); Say(failed?.text ?: runs(p, going, w.asOf, s.times, now), 13f, if (failed != null || p.state == "failed" && going == null) look.bad else look.quiet, lines = 2) } }
                     if (p.canRun) { val on = w.on && going == null; val stop = p.state == "running"; Box(Modifier.size(48.dp).tap(CircleShape, on = on) { s.send(Wishes.run(p, !stop)) }.background(if (stop || !on) look.card2 else look.accent), Alignment.Center) { Sign(if (stop) Icon.Stop else Icon.Run, 20f, if (!on) look.faint else if (stop) look.text else look.onAccent, (if (stop) "Stop " else "Start ") + p.name, filled = true) } }
                 } } }
         } }
@@ -51,9 +51,9 @@ private val badLine = Regex("(^|\\W)(error|exception|failed|fatal|traceback|pani
     if (p == null) return Column(Modifier.fillMaxSize()) { Bar("Project"); if (w.loaded) Nothing("It isn't here any more", icon = Icon.Folder) else Bones(Modifier.padding(20.dp)) }
     Column(Modifier.fillMaxSize()) {
         Bar(p.name, p.branch, listOf("Copy the output" to { s.copy(lines.orEmpty().joinToString("\n")) }, "New chat here" to { s.go(Route("talk", "+$id")) }))
-        Row(Modifier.fillMaxWidth().padding(start = 21.dp, end = 20.dp, top = 14.dp, bottom = 12.dp), Arrangement.spacedBy(9.dp), Alignment.CenterVertically) { if (going != null) LiveDot(look.accentText) else Box(Modifier.size(8.dp).clip(CircleShape).background(runColor(p))); Say(failed?.text ?: runs(p, going, w.asOf, s.times, now), 14f, if (failed != null || p.state == "failed" && going == null) look.bad else look.quiet, FontWeight.Medium, 2) }
+        Row(Modifier.fillMaxWidth().padding(start = 21.dp, end = 20.dp, top = 14.dp, bottom = 12.dp), Arrangement.spacedBy(9.dp), Alignment.CenterVertically) { if (going != null) LiveDot(look.accentText) else Box(Modifier.size(8.dp).clip(CircleShape).fill(runColor(p))); Say(failed?.text ?: runs(p, going, w.asOf, s.times, now), 14f, if (failed != null || p.state == "failed" && going == null) look.bad else look.quiet, FontWeight.Medium, 2, Modifier.changes(p.state)) }
         if (p.error.isNotEmpty() && p.state == "failed") Say(p.error, 13f, look.quiet, lines = 3, modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 10.dp))
-        Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp).clip(RoundedCornerShape(14.dp)).background(look.strip)) {
+        Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp).clip(RoundedCornerShape(14.dp)).background(look.strip).appears(lines != null)) {
             if (lines == null) Missing(fetch, "output", id) { Bones(Modifier.padding(16.dp), listOf(.7f, .5f, .8f, .6f, .75f, .4f)) } else if (lines.isEmpty()) Nothing("No output yet")
             else { val list = rememberLazyListState(); val end by remember { derivedStateOf { list.layoutInfo.let { i -> i.totalItemsCount > 0 && (i.visibleItemsInfo.lastOrNull()?.index ?: 0) >= i.totalItemsCount - 3 } } }; var begun by rememberSaveable { mutableStateOf(false) }
                 LaunchedEffect(lines) { if (!begun || end) { list.scrollToItem((lines.size - 1).coerceAtLeast(0)); begun = true } }
@@ -62,7 +62,7 @@ private val badLine = Regex("(^|\\W)(error|exception|failed|fatal|traceback|pani
         Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(top = 16.dp, bottom = 12.dp).navigationBarsPadding(), Arrangement.spacedBy(10.dp)) {
             if (p.state == "failed") Btn("Ask Claude to fix it", modifier = Modifier.fillMaxWidth(), tall = 52.dp, icon = Icon.Claude) {
                 val end = lines.orEmpty().takeLast(40).joinToString("\n").takeLast(4000); s.go(Route("talk", "+$id", "${p.name} was stopped by an error. Find out why and fix it." + if (end.isBlank()) "" else "\n\n```\n$end\n```")) }
-            if (p.canRun) { val stop = p.state == "running"; Btn(when { going != null -> runs(p, going, null, s.times, now); !w.on -> if (w.reach == Reach.Checking) "Looking for your PC" else offTitle(w); stop -> "Stop"; else -> "Start" }, !stop, Modifier.fillMaxWidth(), 52.dp, on = w.on && going == null) { s.send(Wishes.run(p, !stop)) } }
+            if (p.canRun) { val stop = p.state == "running"; Btn(when { going != null -> runs(p, going, null, s.times, now); !w.on -> if (w.reach == Reach.Checking) "Looking for your PC" else offTitle(w); stop -> "Stop"; else -> "Start" }, !stop, Modifier.fillMaxWidth(), 52.dp, on = w.on && going == null, busy = going != null) { s.send(Wishes.run(p, !stop)) } }
         }
     }
 }

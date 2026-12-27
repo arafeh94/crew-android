@@ -59,7 +59,7 @@ fun slots(all: List<Meeting>, day: LocalDate, times: Times): List<Slot> {
             } } } }
         Rule(0.dp, 0.dp); OffLine()
         list.filter { it.allDay && !it.cancelled }.forEach { m -> Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).tap { shown = m.id }.padding(horizontal = 16.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Say("All day", 12.5f, look.faint); Say(m.title, 14.5f, weight = Semi, lines = 1) } }
-        if (!w.loaded || w.meetings.isEmpty() && w.arriving) { Spacer(Modifier.height(16.dp)); BoneList(5, tall = 56.dp) } else Day(list.filter { !it.allDay }, day, today, now) { shown = it }
+        if (!w.loaded || w.meetings.isEmpty() && w.arriving) Arriving { Column { Spacer(Modifier.height(16.dp)); BoneList(5, tall = 56.dp) } } else Day(list.filter { !it.allDay }, day, today, now) { shown = it }
     }
     w.meetings[shown]?.let { MeetingSheet(it, now) { shown = "" } }
 }

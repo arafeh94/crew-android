@@ -49,9 +49,9 @@ private val priorities = listOf("Highest", "High", "Medium", "Low", "Lowest")
     val short = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 480
     val end = @Composable {
         Box(Modifier.padding(horizontal = 16.dp, vertical = 14.dp).navigationBarsPadding()) {
-            if (have) Btn(if (create?.step?.open == true) "Creating" else "Create", true, Modifier.fillMaxWidth(), 54.dp, on = title.isNotBlank() && project.isNotEmpty() && type.isNotEmpty() && create?.step?.open != true) {
+            if (have) Btn(if (create?.step?.open == true) "Creating" else "Create", true, Modifier.fillMaxWidth(), 54.dp, on = title.isNotBlank() && project.isNotEmpty() && type.isNotEmpty() && create?.step?.open != true, busy = create?.step?.open == true) {
                 focus.clearFocus(); create?.let { s.crew.remove(it.id) }; made = s.send(Wishes.create(title.trim(), body.trim(), w.jira[project]?.types?.find { it.id == type }?.name ?: type, project, who, priority, adding.read()))
-            } else Btn(if (drafting) "Drafting" else "Draft", true, Modifier.fillMaxWidth(), 50.dp, on = !drafting && text.isNotBlank() && !adding.busy.value, act = ::draftIt)
+            } else Btn(if (drafting) "Drafting" else "Draft", true, Modifier.fillMaxWidth(), 50.dp, on = !drafting && text.isNotBlank() && !adding.busy.value, busy = drafting, act = ::draftIt)
         }
     }
     Column(Modifier.fillMaxSize().imePadding()) {

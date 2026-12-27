@@ -36,8 +36,8 @@ private fun refused(p: Pull) = p.reviews.any { it.state.replace('_', ' ').starts
     val all = if (q.isEmpty()) lists[now?.id].orEmpty() else w.pulls.values.filter { p -> p.title.contains(q, true) || p.from.contains(q, true) || "#${p.number}".contains(q) }.sortedByDescending { it.updated }
     Column(Modifier.fillMaxSize()) {
         SubHead("Pull requests", find); Chips(b.views.map { v -> val n = lists[v.id].orEmpty().size; v.id to v.name + if (v.kind == "merged" || n == 0) "" else " $n" + if (v.more) "+" else "" }, now?.id.orEmpty(), icons = b.views.filter { it.kind == "hidden" }.associate { it.id to Icon.Hide }) { part = it }; OffLine()
-        LazyColumn(Modifier.weight(1f), keptList(w.loaded && (w.pulls.isNotEmpty() || !w.arriving)), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 9.dp, bottom = 24.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (!w.loaded || w.pulls.isEmpty() && w.arriving) item("bones") { Box(Modifier.fillMaxWidth()) { BoneList(4, tall = 112.dp) } }
+        LazyColumn(Modifier.weight(1f).appears(w.loaded && (w.pulls.isNotEmpty() || !w.arriving)), keptList(w.loaded && (w.pulls.isNotEmpty() || !w.arriving)), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 9.dp, bottom = 24.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (!w.loaded || w.pulls.isEmpty() && w.arriving) item("bones") { Arriving { Column { Box(Modifier.fillMaxWidth()) { BoneList(4, tall = 112.dp) } } } }
             else if (all.isEmpty()) item("none") { Nothing(if (q.isNotEmpty()) "Nothing found" else when (now?.kind) { "review" -> "Nothing waits for you"; "merged" -> "Nothing merged this week"; "hidden" -> "Nothing is hidden"; "drafts" -> "No drafts"; else -> "No pull requests" }, icon = Icon.Pull) }
             else items(all, { it.key }, { "pr" }) { p -> PullCard(p, Modifier.animateItem()) }
             if (q.isEmpty() && now?.more == true && all.isNotEmpty()) item("more") { Say("Older ones are on your PC", 13f, look.faint, align = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(12.dp)) }
@@ -57,8 +57,8 @@ private fun refused(p: Pull) = p.reviews.any { it.state.replace('_', ' ').starts
     val all = remember(w.pulls, part, q) { w.pulls.values.filter { p -> (q.isEmpty() || p.title.contains(q, true) || p.from.contains(q, true) || "#${p.number}".contains(q)) && when (part) { "me" -> p.state == "open" && p.forMe; "mine" -> p.state == "open" && p.mine; "merged" -> p.state == "merged"; else -> p.state == "open" } }.sortedByDescending { it.updated } }
     Column(Modifier.fillMaxSize()) {
         SubHead("Pull requests", find); Chips(listOf("open" to "Open", "me" to "For me", "mine" to "Mine", "merged" to "Merged"), part) { part = it }; OffLine()
-        LazyColumn(Modifier.weight(1f), keptList(w.loaded && (w.pulls.isNotEmpty() || !w.arriving)), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 9.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (!w.loaded || w.pulls.isEmpty() && w.arriving) item("bones") { Box(Modifier.fillMaxWidth()) { BoneList(4, tall = 112.dp) } }
+        LazyColumn(Modifier.weight(1f).appears(w.loaded && (w.pulls.isNotEmpty() || !w.arriving)), keptList(w.loaded && (w.pulls.isNotEmpty() || !w.arriving)), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 9.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (!w.loaded || w.pulls.isEmpty() && w.arriving) item("bones") { Arriving { Column { Box(Modifier.fillMaxWidth()) { BoneList(4, tall = 112.dp) } } } }
             else if (all.isEmpty()) item("none") { Nothing(if (q.isNotEmpty()) "Nothing found" else when (part) { "me" -> "Nothing waits for you"; "merged" -> "Nothing merged this week"; else -> "No open pull requests" }, icon = Icon.Pull) }
             else items(all, { it.key }, { "pr" }) { p -> val (name, c) = pullState(p); val who = p.who.ifEmpty { w.people[p.personId]?.name ?: "?" }
                 Panel(Modifier.animateItem(), act = { s.go(Route("pr", p.key)) }) { Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 13.dp)) {
@@ -80,7 +80,7 @@ private fun refused(p: Pull) = p.reviews.any { it.state.replace('_', ' ').starts
             w.of("pr|$key", Act.PullHide).lastOrNull { it.step.open }?.let { if (slow(it)) WaitLine(it, Modifier.padding(horizontal = 20.dp, vertical = 4.dp), named = true) }
             if (run != null) RunCard(run)
             Panel(Modifier.padding(start = 16.dp, end = 16.dp, top = 18.dp)) { Row(Modifier.padding(start = 14.dp, top = 15.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { Sign(Icon.Claude, 17f, look.accentText); Say("Summary", 14f, look.quiet, Semi) }
-                if (text == null) { if (fetch == Fetch.Loading) Bones(Modifier.padding(16.dp), listOf(1f, .95f, .9f, .5f)) else Missing(fetch, "prText", key) {} } else if (text.summary.isBlank()) Say("No summary", 15f, look.faint, modifier = Modifier.padding(16.dp)) else Rich(text.summary, Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 17.dp), 15f, 23f) }
+                Column(Modifier.appears(text != null)) { if (text == null) Missing(fetch, "prText", key) { Bones(Modifier.padding(16.dp), listOf(1f, .95f, .9f, .5f)) } else if (text.summary.isBlank()) Say("No summary", 15f, look.faint, modifier = Modifier.padding(16.dp)) else Rich(text.summary, Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 17.dp), 15f, 23f) } }
             if (text == null) { if (fetch == Fetch.Loading) { Section("Files", Modifier.padding(top = 12.dp)); BoneList(3, tall = 64.dp) } }
             else if (text.files.isNotEmpty()) { Section("Files", Modifier.padding(top = 12.dp)); Panel(Modifier.padding(horizontal = 16.dp)) { text.files.forEachIndexed { i, f -> key(f.ref) { if (i > 0) Rule(); FileRow(f) { s.go(Route("diffs", key, "$i")) } } } } }
         }
@@ -89,8 +89,8 @@ private fun refused(p: Pull) = p.reviews.any { it.state.replace('_', ' ').starts
             if (failed != null) WaitLineBad(failed)
             Row(Modifier.padding(16.dp), Arrangement.spacedBy(8.dp)) {
                 val busy = merging != null
-                if (run?.on == true) Btn(if (merging?.act == Act.PullStop) "Stopping" else if (w.on) "Stop" else offTitle(w), modifier = Modifier.weight(1f), tall = 54.dp, on = w.on && merging?.act != Act.PullStop) { s.send(Wishes.stop(p, run)) } else {
-                Btn(when { busy -> if (merging?.act == Act.PullClose) "Closing" else "Merging"; !w.on -> if (w.reach == Reach.Checking) "Looking for your PC" else offTitle(w); p.draft -> "Still a draft"; p.conflicts && !how.command -> "It has conflicts"; now -> how.name; else -> "Merge" }, true, Modifier.weight(1f), 54.dp, on = w.on && !busy && !p.draft && (!p.conflicts || how.command) && p.head.isNotEmpty()) { sure = true }
+                if (run?.on == true) Btn(if (merging?.act == Act.PullStop) "Stopping" else if (w.on) "Stop" else offTitle(w), modifier = Modifier.weight(1f), tall = 54.dp, on = w.on && merging?.act != Act.PullStop, busy = merging?.act == Act.PullStop) { s.send(Wishes.stop(p, run)) } else {
+                Btn(when { busy -> if (merging?.act == Act.PullClose) "Closing" else "Merging"; !w.on -> if (w.reach == Reach.Checking) "Looking for your PC" else offTitle(w); p.draft -> "Still a draft"; p.conflicts && !how.command -> "It has conflicts"; now -> how.name; else -> "Merge" }, true, Modifier.weight(1f), 54.dp, on = w.on && !busy && !p.draft && (!p.conflicts || how.command) && p.head.isNotEmpty(), busy = busy) { sure = true }
                 if (now) Box(Modifier.size(54.dp).tap(RoundedCornerShape(12.dp), "More ways", on = !busy) { ways = true }.background(look.card2), Alignment.Center) { Sign(Icon.Down, 20f, look.quiet, "More ways") }
                 else Row(Modifier.width(124.dp).heightIn(min = 54.dp).tap(RoundedCornerShape(12.dp), "Change how it is merged", on = can.size > 1 && !busy) { ways = true }.background(look.card2).padding(start = 16.dp, end = 13.dp), verticalAlignment = Alignment.CenterVertically) { Say(how.name, 15f, weight = Semi, lines = 1, modifier = Modifier.weight(1f)); if (can.size > 1) Sign(Icon.Down, 17f, look.quiet) }
                 } } }
@@ -151,7 +151,7 @@ private fun wayName(w: String) = when (w) { "squash" -> "Squash"; "rebase" -> "R
     val lines = remember(d) { d?.hunks?.flatMap { h -> (if (h.head.isEmpty()) emptyList() else listOf(h.head to null)) + h.lines.map { "" to it } }.orEmpty() }
     Column(Modifier.fillMaxSize()) {
         Bar(d?.name?.substringAfterLast('/')?.ifEmpty { null } ?: f.name, if (files.size > 1) "${n + 1} of ${files.size} files" else f.folder, listOf("Copy the name" to { s.copy(listOf(f.folder, f.name).filter { it.isNotEmpty() }.joinToString("/")) }, "Get it again" to { s.crew.open("diff", f.ref, force = true) })) { Counts(f.added, f.removed) }
-        Box(Modifier.weight(1f)) { key(f.ref) {
+        Box(Modifier.weight(1f).then(key(f.ref) { Modifier.appears(d != null) })) { key(f.ref) {
             if (d == null) Missing(fetch, "diff", f.ref) { Bones(Modifier.padding(20.dp), listOf(.5f, .8f, .7f, .9f, .4f, .75f, .6f, .85f)) } else if (lines.isEmpty()) Nothing("Nothing to show", icon = Icon.File)
             else LazyColumn(Modifier.fillMaxSize()) { itemsIndexed(lines, { i, _ -> i }, { _, l -> if (l.second == null) "head" else "line" }) { _, (head, l) -> if (l == null) Say(head, 13f, look.quiet, lines = 2, family = Mono, modifier = Modifier.fillMaxWidth().background(look.card).padding(horizontal = 16.dp, vertical = 8.dp)) else DiffLine(l) }; if (d.cut) item("cut") { Say("The rest is on your PC", 13f, look.faint, align = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(20.dp)) } }
         } }

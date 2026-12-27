@@ -1,6 +1,8 @@
 package com.arafeh.crew.ui
 
+import androidx.compose.animation.*
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -34,6 +36,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -80,21 +83,22 @@ fun style(size: Float, color: Color, weight: FontWeight = FontWeight.Normal, hei
 
 /** Something to touch: it answers with a ripple, and is a button for whoever listens to the screen. */
 @Composable fun Modifier.tap(shape: Shape? = null, says: String? = null, role: Role = Role.Button, on: Boolean = true, act: () -> Unit) =
-    (if (shape != null) clip(shape) else this).clickable(remember { MutableInteractionSource() }, ripple(color = look.text), on, says, role, act)
+    remember { MutableInteractionSource() }.let { touch -> (if (shape != null) gives(touch).clip(shape) else this).clickable(touch, ripple(color = look.text), on, says, role, act) }
 
 @Composable fun IconButton(icon: Icon, says: String, tint: Color = look.text, size: Float = 24f, modifier: Modifier = Modifier, on: Boolean = true, filled: Boolean = false, act: () -> Unit) =
     Box(modifier.size(48.dp).tap(CircleShape, on = on, act = act), Alignment.Center) { Sign(icon, size, if (on) tint else look.faint.copy(alpha = .5f), says, filled = filled) }
 
-@Composable fun Btn(text: String, main: Boolean = false, modifier: Modifier = Modifier, tall: Dp = 42.dp, color: Color? = null, on: Boolean = true, icon: Icon? = null, act: () -> Unit) {
+@Composable fun Btn(text: String, main: Boolean = false, modifier: Modifier = Modifier, tall: Dp = 42.dp, color: Color? = null, on: Boolean = true, icon: Icon? = null, busy: Boolean = false, act: () -> Unit) {
     val shape = RoundedCornerShape(12.dp)
     val ink = when { !on -> look.faint; color != null -> color; main -> look.onAccent; else -> look.text }
+    val touch = remember { MutableInteractionSource() }
     // Touched a little outside of what is seen, when that is lower than a finger needs.
     Layout({
-        Row(Modifier.heightIn(min = tall).clip(shape).background(if (main && on) look.accent else look.card2).clickable(remember { MutableInteractionSource() }, ripple(color = ink), on, onClick = act).clearAndSetSemantics { }.padding(horizontal = 14.dp, vertical = 6.dp), Arrangement.Center, Alignment.CenterVertically) {
-            if (icon != null) { Sign(icon, 18f, if (on) look.accentText else ink); Spacer(Modifier.width(10.dp)) }
-            Say(text, 15f, ink, Semi, 1)
+        Row(Modifier.heightIn(min = tall).gives(touch).clip(shape).fill(if (main && on) look.accent else look.card2).clickable(touch, ripple(color = ink), on, onClick = act).clearAndSetSemantics { }.padding(horizontal = 14.dp, vertical = 6.dp), Arrangement.Center, Alignment.CenterVertically) {
+            if (busy) { LiveDot(look.accentText); Spacer(Modifier.width(10.dp)) } else if (icon != null) { Sign(icon, 18f, if (on) look.accentText else ink); Spacer(Modifier.width(10.dp)) }
+            Say(text, 15f, ink, Semi, 1, Modifier.changes(text))
         }
-    }, modifier.clickable(remember { MutableInteractionSource() }, null, on, null, Role.Button, act).semantics { contentDescription = text }) { all, c ->
+    }, modifier.clickable(touch, null, on, null, Role.Button, act).semantics { contentDescription = text }) { all, c ->
         val seen = all[0].measure(c.copy(minHeight = 0)); val high = maxOf(seen.height, 48.dp.roundToPx(), c.minHeight).coerceAtMost(maxOf(c.maxHeight, seen.height))
         layout(seen.width, high) { seen.place(0, (high - seen.height) / 2) }
     }
@@ -102,16 +106,17 @@ fun style(size: Float, color: Color, weight: FontWeight = FontWeight.Normal, hei
 
 /** A coloured word: a status. */
 @Composable fun Word(text: String, color: Color, modifier: Modifier = Modifier) =
-    Box(modifier.heightIn(min = 24.dp).clip(CircleShape).background(look.soft(color)).padding(horizontal = 9.dp, vertical = 3.dp), Alignment.Center) { Say(text, 12f, color, Semi, 1) }
+    Box(modifier.heightIn(min = 24.dp).clip(CircleShape).fill(look.soft(color)).padding(horizontal = 9.dp, vertical = 3.dp), Alignment.Center) { Say(text, 12f, color, Semi, 1, Modifier.changes(text)) }
 
 @Composable fun Chip(text: String, on: Boolean, mark: String? = null, icon: Icon? = null, act: () -> Unit) =
-    Box(Modifier.heightIn(min = 48.dp).clickable(remember { MutableInteractionSource() }, null, onClick = act, role = Role.Tab).semantics { selected = on }, Alignment.Center) {
-        Row(Modifier.heightIn(min = 34.dp).clip(CircleShape).background(if (on) look.card2 else look.page).border(BorderStroke(1.dp, if (on) look.card2 else look.line), CircleShape).padding(horizontal = 13.dp), verticalAlignment = Alignment.CenterVertically) {
+    remember { MutableInteractionSource() }.let { touch -> Box(Modifier.heightIn(min = 48.dp).clickable(touch, null, onClick = act, role = Role.Tab).semantics { selected = on }, Alignment.Center) {
+        val fill = animateColorAsState(if (on) look.card2 else look.page, Motion.medium(), label = "chip"); val line = animateColorAsState(if (on) look.card2 else look.line, Motion.medium(), label = "chip")
+        Row(Modifier.heightIn(min = 34.dp).gives(touch).clip(CircleShape).drawBehind { drawRect(fill.value); val w = 1.dp.toPx(); drawRoundRect(line.value, Offset(w / 2, w / 2), androidx.compose.ui.geometry.Size(size.width - w, size.height - w), androidx.compose.ui.geometry.CornerRadius(size.height / 2), androidx.compose.ui.graphics.drawscope.Stroke(w)) }.padding(horizontal = 13.dp), verticalAlignment = Alignment.CenterVertically) {
             if (mark != null) { Mark(mark, 9.dp, null); Spacer(Modifier.width(7.dp)) }
             if (icon != null) { Sign(icon, 15f, if (on) look.accentText else look.quiet); Spacer(Modifier.width(7.dp)) }
             Say(text, 13f, if (on) look.text else look.quiet, if (on) Semi else FontWeight.Medium, 1)
         }
-    }
+    } }
 @Composable fun Chips(of: List<Pair<String, String>>, now: String, marks: Map<String, String> = emptyMap(), icons: Map<String, Icon> = emptyMap(), pick: (String) -> Unit) =
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) { of.forEach { (id, name) -> key(id) { Chip(name, id == now, marks[id], icons[id]) { pick(id) } } } }
 
@@ -137,7 +142,7 @@ fun style(size: Float, color: Color, weight: FontWeight = FontWeight.Normal, hei
 /** Online, on a break or offline: the clock of Teams, as on the PC. */
 @Composable fun Mark(state: String, size: Dp = 10.dp, around: Color?, modifier: Modifier = Modifier) {
     val c = when (state) { "in" -> look.ok; "break" -> look.warn; else -> look.quiet }
-    Box(modifier.then(if (around != null) Modifier.clip(CircleShape).background(around).padding(2.5.dp) else Modifier).size(size).then(if (state == "in" || state == "break") Modifier.clip(CircleShape).background(c) else Modifier.border(2.dp, c, CircleShape)))
+    Box(modifier.then(if (around != null) Modifier.clip(CircleShape).background(around).padding(2.5.dp) else Modifier).size(size).then(animateColorAsState(c, Motion.medium(), label = "mark").let { now -> val full = animateFloatAsState(if (state == "in" || state == "break") 1f else 0f, Motion.medium(), label = "mark"); Modifier.drawBehind { val r = this.size.minDimension / 2; val w = 2.dp.toPx() + (r - 2.dp.toPx()) * full.value; drawCircle(now.value, r - w / 2, style = androidx.compose.ui.graphics.drawscope.Stroke(w)) } }))
 }
 /** A face with its mark; without one while the PC isn't there to say. */
 @Composable fun Face(p: Person?, size: Dp, around: Color = look.page, marked: Boolean = true, name: String = p?.name ?: "?") = Box {
@@ -157,31 +162,31 @@ fun stateName(state: String) = when (state) { "in" -> "Online"; "break" -> "On b
 
 @Composable private fun Finder(find: MutableState<String?>) = Top {
     val focus = remember { FocusRequester() }; LaunchedEffect(Unit) { focus.requestFocus() }
-    androidx.activity.compose.BackHandler { find.value = null }
+    androidx.activity.compose.BackHandler(find.value != null) { find.value = null }
     IconButton(Icon.Back, "Close search") { find.value = null }
     Field(find.value.orEmpty(), { find.value = it }, "Search", Modifier.weight(1f).focusRequester(focus), size = 17f, one = true, go = ImeAction.Search)
     if (!find.value.isNullOrEmpty()) IconButton(Icon.Close, "Clear", look.quiet, 20f) { find.value = "" }
     Spacer(Modifier.width(4.dp))
 }
+/** A top that gives way to the search field, and comes back. */
+@Composable private fun Finding(find: MutableState<String?>?, top: @Composable () -> Unit) = if (find == null) top() else AnimatedContent(find.value != null, transitionSpec = { fadeIn(Motion.medium()) togetherWith fadeOut(Motion.leave()) }, label = "search") { if (it) Finder(find) else top() }
 /** The top of a tab. */
 @Composable fun Head(title: String, find: MutableState<String?>? = null, end: @Composable () -> Unit = {}) {
-    if (find?.value != null) return Finder(find)
-    val s = shell; val w = s.world
+    Finding(find) { val s = shell; val w = s.world
     Top {
         Say(title, 26f, weight = Bold, lines = 1, modifier = Modifier.weight(1f).padding(start = 20.dp).semantics { heading() })
         end(); if (find != null) IconButton(Icon.Find, "Search", look.quiet, 23f) { find.value = "" }
         Box(Modifier.padding(end = 10.dp).size(56.dp, 48.dp).tap(CircleShape, "Account") { s.go(Route("account")) }, Alignment.Center) {
             Box { Face(w.me?.name ?: w.account, w.myId, 34.dp)
-                Box(Modifier.align(Alignment.BottomEnd).offset(4.dp, 4.dp).clip(CircleShape).background(look.page).padding(2.dp).size(10.dp).clip(CircleShape).background(if (w.asOf == null && w.pc != null) look.ok else look.faint)) }
+                Box(Modifier.align(Alignment.BottomEnd).offset(4.dp, 4.dp).clip(CircleShape).background(look.page).padding(2.dp).size(10.dp).clip(CircleShape).fill(if (w.asOf == null && w.pc != null) look.ok else look.faint)) }
         }
-    }
+    } }
 }
 /** The top of a page with a name of its own. */
 @Composable fun SubHead(title: String, find: MutableState<String?>? = null, end: @Composable () -> Unit = {}) {
-    if (find?.value != null) return Finder(find)
-    val s = shell
+    Finding(find) { val s = shell
     Top { IconButton(Icon.Back, "Back", modifier = Modifier.padding(start = 4.dp)) { s.back() }; Say(title, 22f, weight = Bold, lines = 1, modifier = Modifier.weight(1f).padding(start = 4.dp).semantics { heading() }); end()
-        if (find != null) IconButton(Icon.Find, "Search", look.quiet, 23f, Modifier.padding(end = 10.dp)) { find.value = "" } }
+        if (find != null) IconButton(Icon.Find, "Search", look.quiet, 23f, Modifier.padding(end = 10.dp)) { find.value = "" } } }
 }
 /** The top of one record. */
 @Composable fun Bar(title: String, sub: String? = null, menu: List<Pair<String, () -> Unit>> = emptyList(), close: Boolean = false, end: @Composable RowScope.() -> Unit = {}) {
@@ -218,7 +223,7 @@ fun stateName(state: String) = when (state) { "in" -> "Online"; "break" -> "On b
             SendButton(ready, send)
         }
     }
-@Composable fun SendButton(ready: Boolean, send: () -> Unit) = Box(Modifier.size(48.dp).tap(CircleShape, on = ready, act = send).background(if (ready) look.accent else look.card2), Alignment.Center) { Sign(Icon.Up, 20f, if (ready) look.onAccent else look.faint, "Send") }
+@Composable fun SendButton(ready: Boolean, send: () -> Unit) = Box(Modifier.size(48.dp).tap(CircleShape, on = ready, act = send).fill(if (ready) look.accent else look.card2), Alignment.Center) { Sign(Icon.Up, 20f, if (ready) look.onAccent else look.faint, "Send") }
 
 // ---------------- sheets ----------------
 
@@ -242,7 +247,7 @@ fun stateName(state: String) = when (state) { "in" -> "Online"; "break" -> "On b
         if (dot != null) { Box(Modifier.padding(horizontal = 4.dp).size(12.dp).clip(CircleShape).background(dot)); Spacer(Modifier.width(12.dp)) }
         if (lead != null) { lead(); Spacer(Modifier.width(14.dp)) }
         Column(Modifier.weight(1f).padding(end = 12.dp)) { Say(name, 16f, weight = if (on) Semi else FontWeight.Medium, lines = 2); if (!sub.isNullOrEmpty()) Say(sub, 13f, look.quiet, lines = 1) }
-        Box(Modifier.size(24.dp).clip(RoundedCornerShape(7.dp)).then(if (on) Modifier.background(look.accent) else Modifier.border(1.5.dp, look.faint, RoundedCornerShape(7.dp))), Alignment.Center) { if (on) Sign(Icon.Check, 16f, look.onAccent) }
+        Box(Modifier.size(24.dp).clip(RoundedCornerShape(7.dp)).fill(if (on) look.accent else look.accent.copy(alpha = 0f)).then(if (on) Modifier else Modifier.border(1.5.dp, look.faint, RoundedCornerShape(7.dp))), Alignment.Center) { androidx.compose.animation.AnimatedVisibility(on, enter = fadeIn(Motion.small()) + scaleIn(Motion.small(), .6f), exit = fadeOut(Motion.leave())) { Sign(Icon.Check, 16f, look.onAccent) } }
     }
 /** Before a step that can't be taken back: asked once. */
 @Composable fun Sure(title: String, text: String?, yes: String, close: () -> Unit, act: () -> Unit) = Sheet(title, close) {
@@ -253,15 +258,14 @@ fun stateName(state: String) = when (state) { "in" -> "Online"; "break" -> "On b
 // ---------------- empty, loading, failed ----------------
 
 @Composable fun Modifier.shimmer(shape: Shape = RoundedCornerShape(6.dp)): Modifier {
-    val turn = rememberInfiniteTransition(label = "loading"); val at by turn.animateFloat(0f, 1f, infiniteRepeatable(tween(1100, easing = LinearEasing), RepeatMode.Restart), label = "at")
-    val a = look.card2; val b = look.line
-    return clip(shape).drawBehind { val x = (at * 3 - 1) * size.width; drawRect(Brush.linearGradient(listOf(a, b, a), Offset(x - size.width / 2, 0f), Offset(x + size.width / 2, 0f))) }
+    // Clearly lighter in the dark and darker in the light, not only a shade of grey next to it.
+    return clip(shape).sweep(lerp(look.card2, look.text, if (look.dark) .02f else .06f), lerp(look.card2, look.text, if (look.dark) .18f else .2f), rememberStill())
 }
 @Composable fun Bone(width: Float, tall: Dp = 12.dp, modifier: Modifier = Modifier) = Box(modifier.fillMaxWidth(width).height(tall).shimmer())
 /** Where text will be. */
-@Composable fun Bones(modifier: Modifier = Modifier, lines: List<Float> = listOf(1f, .92f, .6f)) = Column(modifier.fillMaxWidth().semantics { contentDescription = "Loading" }, Arrangement.spacedBy(10.dp)) { lines.forEach { Bone(it) } }
+@Composable fun Bones(modifier: Modifier = Modifier, lines: List<Float> = listOf(1f, .92f, .6f)) = Column(modifier.fillMaxWidth().late().semantics { contentDescription = "Loading" }, Arrangement.spacedBy(10.dp)) { lines.forEach { Bone(it) } }
 /** Where a list will be. */
-@Composable fun BoneList(rows: Int = 5, face: Boolean = false, tall: Dp = 76.dp) = Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).semantics { contentDescription = "Loading" }, Arrangement.spacedBy(10.dp)) {
+@Composable fun BoneList(rows: Int = 5, face: Boolean = false, tall: Dp = 76.dp) = Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).late().semantics { contentDescription = "Loading" }, Arrangement.spacedBy(10.dp)) {
     repeat(rows) { Panel(Modifier.height(tall)) { Row(Modifier.fillMaxSize().padding(16.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) { if (face) Box(Modifier.size(36.dp).shimmer(CircleShape)); Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { Bone(.4f, 10.dp); Bone(.8f) } } } }
 }
 /** Nothing here, or it didn't come: one line, and what can be done about it. */
@@ -274,8 +278,9 @@ fun stateName(state: String) = when (state) { "in" -> "Online"; "break" -> "On b
 
 /** A dot that breathes while something is going on. */
 @Composable fun LiveDot(color: Color, size: Dp = 8.dp) {
-    val turn = rememberInfiniteTransition(label = "live"); val a by turn.animateFloat(1f, .35f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "a")
-    Box(Modifier.size(size).graphicsLayer { alpha = a }.clip(CircleShape).background(color))
+    if (rememberStill()) return Box(Modifier.size(size).clip(CircleShape).background(color))
+    val turn = rememberInfiniteTransition(label = "live"); val a = turn.animateFloat(1f, .35f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "a")
+    Box(Modifier.size(size).graphicsLayer { alpha = a.value }.clip(CircleShape).background(color))
 }
 @Composable fun Modifier.finger() = minimumInteractiveComponentSize()
 fun Modifier.onFocus(say: (Boolean) -> Unit) = onFocusChanged { say(it.isFocused) }
