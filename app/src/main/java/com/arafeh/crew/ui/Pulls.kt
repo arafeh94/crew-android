@@ -64,8 +64,8 @@ private fun refused(p: Pull) = p.reviews.any { it.state.replace('_', ' ').starts
     }
     if (ways) Sheet("How to merge", { ways = false }) { can.forEach { v -> PickRow(wayName(v), v == how) { way = v; ways = false } } }
     // The commit that was on the screen when the question came: with a newer one the PC refuses.
-    val head = remember(sure) { p?.head.orEmpty() }
-    if (sure && p != null) Sure("Merge #${p.number} into ${p.into}?", if (p.checks == "failed") "Its checks failed." else if (p.checks == "running") "Its checks are still running." else if (!approved(p)) "Nobody approved it yet." else null, if (how == "merge") "Merge" else "${wayName(how)} and merge", { sure = false }) { s.send(Wishes.merge(p, how, head)) }
+    val head = remember(sure) { p.head }
+    if (sure) Sure("Merge #${p.number} into ${p.into}?", if (p.checks == "failed") "Its checks failed." else if (p.checks == "running") "Its checks are still running." else if (!approved(p)) "Nobody approved it yet." else null, if (how == "merge") "Merge" else "${wayName(how)} and merge", { sure = false }) { s.send(Wishes.merge(p, how, head)) }
 }
 @Composable private fun WaitLineBad(r: Request) { val s = shell; Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 6.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) { Say(r.text.ifEmpty { "It wasn't merged" }, 13.5f, look.bad, modifier = Modifier.weight(1f)); TextBtn("OK") { s.crew.seen(r.id); s.crew.remove(r.id) } } }
 private fun wayName(w: String) = when (w) { "squash" -> "Squash"; "rebase" -> "Rebase"; "merge" -> "Merge"; else -> w.replaceFirstChar(Char::uppercase) }

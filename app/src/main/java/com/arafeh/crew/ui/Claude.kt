@@ -71,6 +71,8 @@ private fun modeName(m: String) = when (m) { "readonly" -> "Read only"; "", "aut
     if (project.isEmpty() && new) LaunchedEffect(w.projects) { project = (w.talks.values.maxByOrNull { it.updated }?.projectId?.takeIf { it in w.projects } ?: w.projects.keys.firstOrNull()).orEmpty() }
     val mine = w.requests.filter { r -> r.act == Act.AskSend && (r.id == sent || !new && r.about == "thread|$id") && (r.step.open || r.step.bad || r.step == Step.Done && now - r.endedAt < Request.SETTLE && turns.none { it.mine && it.at >= r.madeAt - 120_000 && it.text.trim() == r.arg("text").trim() }) }
     val ask = turns.lastOrNull()?.ask?.takeIf { !it.answered }; val answering = w.of("thread|$id", Act.AskAnswer).filter { it.step.open && slow(it) || it.step.bad }
+    // It waits for something only the PC can allow; the phone can read what, and stop it.
+    val permission = t?.state == "asks" && ask == null && turns.isNotEmpty() && answering.isEmpty()
     val stopping = w.of("thread|$id", Act.AskStop, Act.AskUndo).filter { it.step.bad || it.step.open && slow(it) }
     fun send() { val said = text.trim(); val picture = adding.read(); if (said.isEmpty() && picture == null) return
         if (ask != null && picture == null) { if (s.send(Wishes.answer(id, ask.id, null, said)) != null) text = "" }
@@ -84,15 +86,15 @@ private fun modeName(m: String) = when (m) { "readonly" -> "Read only"; "", "aut
         LazyColumn(Modifier.weight(1f), list, PaddingValues(top = 12.dp, bottom = 12.dp), reverseLayout = true, verticalArrangement = Arrangement.Top) {
             items(stopping + answering, { "wait " + it.id }) { WaitLine(it, Modifier.padding(horizontal = 20.dp), named = true) }
             items(mine.asReversed(), { "sent " + it.id }) { r -> Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), horizontalAlignment = Alignment.End) { Mine(r.arg("text").ifEmpty { "A picture" }); if (slow(r)) WaitLine(r) else if (r.step.open) Say("Sending", 12f, look.faint, modifier = Modifier.padding(top = 4.dp)) } }
-            if (t?.state == "working") item("live") { Live(t) }
+            if (t != null && (t.state == "working" || permission)) item("live") { Live(t) }
             items(turns.asReversed(), { it.id }, { if (it.mine) "mine" else "claude" }) { x -> if (x.mine) Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.End) { Mine(x.text) } else ClaudeTurn(x, t, { undo = it }) }
             if (turns.isEmpty() && mine.isEmpty()) item("none") {
                 if (new) Column(Modifier.padding(top = 4.dp)) { Section("Project"); w.projects.values.sortedBy { it.name }.let { list -> list.forEach { p -> Part(p === list.first(), p === list.last()) { PickRow(p.name, p.id == project, sub = p.branch) { project = p.id } } } }; if (w.projects.isEmpty()) Nothing("No projects yet", icon = Icon.Folder) }
                 else Missing(fetch!!, "turn", id) { Column(Modifier.padding(20.dp), Arrangement.spacedBy(24.dp)) { Bones(lines = listOf(.7f, .5f)); Bones(lines = listOf(1f, .9f, .95f, .4f)) } }
             }
         }
-        Composer(text, { text = it }, when { ask != null -> if (ask.options.isEmpty()) "Write your answer" else "Or write your own answer"; t?.state == "working" -> "Add to it while it works"; new -> "Ask Claude"; else -> "Ask Claude" }, mode, w.me?.models?.find { it.id == model }?.name ?: model, adding, t?.state == "working" && text.isBlank() && !adding.here,
-            (text.isNotBlank() || adding.here) && !adding.busy.value && (!new || project.isNotEmpty() && first?.step?.open != true), { pick = it }, { s.send(Wishes.stop(id)) }, ::send)
+        Composer(text, { text = it }, when { ask != null -> if (ask.options.isEmpty()) "Write your answer" else "Or write your own answer"; t?.state == "working" -> "Add to it while it works"; new -> "Ask Claude"; else -> "Ask Claude" }, mode, w.me?.models?.find { it.id == model }?.name ?: model, adding, permission || t?.state == "working" && text.isBlank() && !adding.here,
+            !permission && (text.isNotBlank() || adding.here) && !adding.busy.value && (!new || project.isNotEmpty() && first?.step?.open != true), { pick = it }, { s.send(Wishes.stop(id)) }, ::send)
     }
     if (pick == "mode") Sheet("Mode", { pick = "" }) { listOf("auto" to "Edits files and runs commands", "readonly" to "Answers questions, changes nothing").forEach { (m, sub) -> PickRow(modeName(m), m == mode, sub = sub, lead = { Sign(if (m == "readonly") Icon.Eye else Icon.Bolt, 21f, look.accentText) }) { mode = m; pick = "" } } }
     if (pick == "model") Sheet("Model", { pick = "" }) { (w.me?.models.orEmpty().ifEmpty { listOf(Choice("", "Default")) }).let { all -> if (all.any { it.id == model }) all else listOf(Choice(model, model)) + all }.forEach { m -> PickRow(modelName(m.name).ifEmpty { "Default" }, m.id == model) { model = m.id; pick = "" } } }
@@ -127,8 +129,8 @@ private val of = Regex("(\\d+)\\s*(?:of|/)\\s*(\\d+)")
 /** What Claude does right now, with a bar when the PC says how far it is ("41 of 63 passed"). */
 @Composable private fun Live(t: Talk) = Panel(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) { val m = of.find(t.status); val far = m?.let { it.groupValues[1].toFloat() / it.groupValues[2].toFloat().coerceAtLeast(1f) }?.coerceIn(0f, 1f)
     val title = if (m == null) t.status else t.status.substring(0, m.range.first).trimEnd(',', ':', ' '); val sub = if (m == null || title.isEmpty()) "" else t.status.substring(m.range.first)
-    Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(horizontal = 17.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) { LiveDot(look.accentText, 10.dp)
-        Column(Modifier.weight(1f).padding(start = 13.dp, end = 12.dp)) { Say(title.ifEmpty { t.status.ifEmpty { "Working" } }, 15f, weight = Semi, lines = 2); if (sub.isNotEmpty()) Say(sub, 13f, look.quiet, lines = 1) }
+    Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(horizontal = 17.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) { if (t.state == "asks") Box(Modifier.size(10.dp).clip(CircleShape).background(look.warn)) else LiveDot(look.accentText, 10.dp)
+        Column(Modifier.weight(1f).padding(start = 13.dp, end = 12.dp)) { Say(title.ifEmpty { t.status.ifEmpty { "Working" } }, 15f, weight = Semi, lines = if (t.state == "asks") 5 else 2); if (sub.isNotEmpty()) Say(sub, 13f, look.quiet, lines = 1) }
         if (far != null) Box(Modifier.size(90.dp, 6.dp).clip(CircleShape).background(look.card2)) { Box(Modifier.fillMaxHeight().fillMaxWidth(far).clip(CircleShape).background(look.accentText)) }
     }
 }
@@ -150,7 +152,7 @@ private val of = Regex("(\\d+)\\s*(?:of|/)\\s*(\\d+)")
         if (adding.here || adding.busy.value || adding.failed.value) Added(adding, modifier = Modifier.padding(start = 16.dp))
         Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 7.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(Icon.Clip, "Add a picture", look.quiet, 22f, act = adding.pick)
-            Box(Modifier.heightIn(min = 48.dp).tap(CircleShape, "Change the mode") { pick("mode") }, Alignment.Center) { Row(Modifier.heightIn(min = 36.dp).clip(CircleShape).background(look.page).border(1.dp, look.line, CircleShape).padding(start = 11.dp, end = 7.dp), Arrangement.spacedBy(5.dp), Alignment.CenterVertically) { Sign(if (mode == "read") Icon.Eye else Icon.Bolt, 16f, look.accentText); Say(modeName(mode), 14f, weight = Semi, lines = 1); Sign(Icon.Down, 14f, look.quiet) } }
+            Box(Modifier.heightIn(min = 48.dp).tap(CircleShape, "Change the mode") { pick("mode") }, Alignment.Center) { Row(Modifier.heightIn(min = 36.dp).clip(CircleShape).background(look.page).border(1.dp, look.line, CircleShape).padding(start = 11.dp, end = 7.dp), Arrangement.spacedBy(5.dp), Alignment.CenterVertically) { Sign(if (mode == "readonly") Icon.Eye else Icon.Bolt, 16f, look.accentText); Say(modeName(mode), 14f, weight = Semi, lines = 1); Sign(Icon.Down, 14f, look.quiet) } }
             Box(Modifier.weight(1f)) { Row(Modifier.heightIn(min = 48.dp).tap(CircleShape, "Change the model") { pick("model") }.padding(horizontal = 14.dp), Arrangement.spacedBy(7.dp), Alignment.CenterVertically) { Say(if (model.isEmpty()) "Default" else modelName(model), 14f, look.quiet, lines = 1, modifier = Modifier.weight(1f, false)); Sign(Icon.Down, 14f, look.quiet) } }
             if (stop) Box(Modifier.size(48.dp).tap(CircleShape, act = halt).background(look.accent), Alignment.Center) { Sign(Icon.Stop, 20f, look.onAccent, "Stop", filled = true) } else SendButton(ready, send)
         }
