@@ -17,7 +17,7 @@ data class View(val id: String = "", val name: String = "", val types: List<Stri
 data class Members(val name: String, val of: List<String>)
 data class Stage(val name: String, val kind: String, val category: String, val stage: Double)
 /** What the board can be filtered by, and the PC's own views of it. */
-data class Board(val views: List<View>, val view: String, val team: List<String>, val groups: List<Members>, val statuses: List<Stage>, val statusFilters: List<Members>, val types: List<String>, val priorities: List<String>, val epics: List<Choice>)
+data class Board(val views: List<View>, val view: String, val team: List<String>, val groups: List<Members>, val statuses: List<Stage>, val statusFilters: List<Members>, val types: List<String>, val priorities: List<String>, val epics: List<Choice>, val here: List<String> = emptyList())
 /** What the PC found for filters the phone hasn't all issues for. */
 data class Found(val id: String, val keys: List<String>, val more: Boolean, val at: Long)
 data class Linked(val id: String, val name: String, val projects: List<String>)
@@ -59,8 +59,8 @@ object Views {
     private fun done(i: Issue) = if (i.category.isEmpty()) i.statusKind == "done" else i.category == "done"
     fun show(all: Collection<Issue>, v: View, b: Board, me: String, now: Long, zone: ZoneId = ZoneId.systemDefault()): List<Issue> { val who = people(v, b, me); return sorted(all.filter { it.personId in who && matches(it, v, now, zone) }, v.sort) }
 
-    /** Whether the phone may not have all of it: only open issues are always here. */
-    fun needsPc(v: View, b: Board) = v.statuses.isEmpty() || v.statuses.any { s -> b.statuses.find { it.name.equals(s, true) }.let { it == null || it.category == "done" } } || NOBODY in v.people
+    /** Whether the phone may not have all of it: always here are only my own open issues, and everyone's of the statuses the PC watches. */
+    fun needsPc(v: View, b: Board) = v.statuses.isEmpty() || v.statuses.any { s -> b.statuses.find { it.name.equals(s, true) }.let { it == null || it.category == "done" } } || NOBODY in v.people || v.people != listOf(ME) && v.statuses.any { !b.here.has(it) }
 
     fun sorted(all: List<Issue>, sort: String): List<Issue> { val new = compareByDescending<Issue> { it.updated }; return all.sortedWith(when (sort) {
         "priority" -> compareBy<Issue> { rank(it.priority) }.then(new)

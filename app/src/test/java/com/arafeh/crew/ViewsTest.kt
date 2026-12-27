@@ -17,7 +17,7 @@ class ViewsTest {
     private fun i(key: String, status: String = "In Progress", kind: String = "doing", category: String = "indeterminate", priority: String = "", due: LocalDate? = null, epic: Choice? = null, updated: Long = now, since: Long = 0, who: String = "a", type: String = "Task", stage: Double = -1.0) =
         Issue(key, key, type, "task", status, kind, who, priority, due?.atStartOfDay(ZoneOffset.UTC)?.toInstant()?.toEpochMilli() ?: 0, updated, "P", epic, category, stage, since)
     private fun keys(all: List<Issue>) = all.joinToString(",") { it.key }
-    private val board = Board(emptyList(), "", listOf("a", "b", "c"), listOf(Members("Dev", listOf("a", "b", "left"))), listOf(Stage("To Do", "todo", "new", 0.0), Stage("In Progress", "doing", "indeterminate", 2.0), Stage("Done", "done", "done", 9.0)), emptyList(), emptyList(), emptyList(), emptyList())
+    private val board = Board(emptyList(), "", listOf("a", "b", "c"), listOf(Members("Dev", listOf("a", "b", "left"))), listOf(Stage("To Do", "todo", "new", 0.0), Stage("In Progress", "doing", "indeterminate", 2.0), Stage("Done", "done", "done", 9.0)), emptyList(), emptyList(), emptyList(), emptyList(), listOf("In Progress"))
 
     @Test fun due_dates_filter_as_in_crew() {
         val all = listOf(i("late", due = today.minusDays(1)), i("lateDone", due = today.minusDays(1), category = "done"), i("today", due = today), i("in6", due = today.plusDays(6)), i("in7", due = today.plusDays(7)), i("none"))
@@ -50,7 +50,8 @@ class ViewsTest {
         for (k in listOf("people", "priority", "due", "epic", "updated")) v = Views.without(v, k, from); assertTrue(Views.set(v, from) { it }.isEmpty()); assertTrue(Views.same(v, from)); assertEquals("Status: all", Views.set(from.copy(statuses = emptyList()), from) { it }.single().second)
     }
     @Test fun the_pc_is_asked_only_for_what_isnt_here() {
-        assertTrue(Views.needsPc(View(), board)); assertTrue(Views.needsPc(View(statuses = listOf("Done")), board)); assertTrue(Views.needsPc(View(statuses = listOf("Unknown")), board)); assertTrue(Views.needsPc(View(statuses = listOf("To Do"), people = listOf("unassigned")), board)); assertFalse(Views.needsPc(View(statuses = listOf("to do", "In Progress")), board))
+        assertTrue(Views.needsPc(View(), board)); assertTrue(Views.needsPc(View(statuses = listOf("Done")), board)); assertTrue(Views.needsPc(View(statuses = listOf("Unknown")), board)); assertTrue(Views.needsPc(View(statuses = listOf("To Do"), people = listOf("unassigned")), board)); assertFalse(Views.needsPc(View(statuses = listOf("in progress")), board))
+        assertTrue(Views.needsPc(View(statuses = listOf("to do", "In Progress")), board)); assertFalse(Views.needsPc(View(statuses = listOf("to do", "In Progress"), people = listOf("me")), board))
     }
     @Test fun the_same_filters_have_the_same_id_and_the_name_isnt_sent() {
         val a = View("1", "One", statuses = listOf("Done", "To Do"), sort = "newest"); assertEquals(Views.id(a), Views.id(View("2", "Two", statuses = listOf("to do", "done"), groupBy = "none"))); assertNotEquals(Views.id(a), Views.id(a.copy(due = "today"))); assertTrue(Regex("[0-9a-f]{32}").matches(Views.id(a)))

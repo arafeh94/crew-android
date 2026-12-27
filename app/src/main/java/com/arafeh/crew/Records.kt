@@ -99,7 +99,7 @@ private fun read(t: String, k: String, d: JSONObject): Any? = when (t) {
         d.str("priority", 40), d.day("due"), d.time("updated"), d.str("project", 60).ifEmpty { k.substringBeforeLast('-') },
         d.optJSONObject("epic")?.let(::epic)?.takeIf { it.id.isNotEmpty() }, d.str("category", 20).lowercase(), d.optDouble("stage", -1.0).takeIf { it.isFinite() } ?: -1.0, d.time("statusSince"))
     "board" -> Board(d.objects("views", 100).map(::view).filter { it.id.isNotEmpty() }.distinctBy { it.id }, d.str("view", 100), d.strings("team", 500, 200), d.members("groups", "people"), d.objects("statuses", 200).map { Stage(it.str("name", 60), it.str("kind", 10), it.str("category", 20).lowercase(), it.optDouble("stage", 0.0)) }.filter { it.name.isNotEmpty() }.distinctBy { it.name },
-        d.members("statusFilters", "statuses"), d.strings("types", 100, 60).distinct(), d.strings("priorities", 30, 40).distinct(), d.objects("epics", 500).map(::epic).filter { it.id.isNotEmpty() }.distinctBy { it.id })
+        d.members("statusFilters", "statuses"), d.strings("types", 100, 60).distinct(), d.strings("priorities", 30, 40).distinct(), d.objects("epics", 500).map(::epic).filter { it.id.isNotEmpty() }.distinctBy { it.id }, d.strings("here", 200, 60))
     "boardFound" -> Found(k, d.strings("keys", 1000, 60), d.optBoolean("more"), d.time("at"))
     "link" -> Linked(k, d.str("name", 100).ifEmpty { "Project" }, d.strings("projects", 50, 300))
     "prBoard" -> PullBoard(d.objects("views", 100).map { PullView(it.str("id", 100), it.str("name", 100), it.str("kind", 20), it.strings("keys", 500, 300), it.optBoolean("more")) }.filter { it.id.isNotEmpty() && it.name.isNotEmpty() }.distinctBy { it.id })
