@@ -58,3 +58,45 @@ A `file` by kind:
 
 `turn.files` lives with its turn. `file` and `files` leave 7 days after they were last opened, like everything else that came after `open`; the
 phone reads them offline until then. No sending to a phone while the PC is off: the phone says that the file isn't on it yet.
+
+
+# Additions for 1.1: board views, linked projects, pull requests
+
+Same rules: additive, the PC agent has the last word, and every part stands alone. Without `board` the phone keeps its 1.0 chips, without `link` it
+shows no links, without `prBoard` it keeps its 1.0 pull requests.
+
+## Records
+
+| t | k | d |
+|---|---|---|
+| `board` | `board` | `views:[view]` (in the PC's order), `view` (id of the one the PC shows; only where a new phone begins), `team:[personId]`, `groups:[{name, people:[personId]}]`, `statuses:[{name, kind, category, stage}]` (in workflow order), `statusFilters:[{name, statuses[]}]`, `types[], priorities[], epics:[{key,name}]` |
+| `issue` (more) | as now | `epic:{key,name}`, `category: new/indeterminate/done`, `stage` (number, `Workflow.Stage`), `statusSince` |
+| `boardFound` | the `k` of the `open` | `keys[]` (newest update first), `more` (true when the search stopped at its limit), `at`. The issues themselves follow as `issue` records |
+| `link` | link id | `name, projects:[project id]` (only links that `LinkedProjects.Open` gives) |
+| `thread` (more) | as now | `link` (link id) when the chat is about a linked project; `project` is then the link's name |
+| `prBoard` | `prs` | `views:[{id, name, kind, keys[], more}]` in the order All open, Needs my review, My PRs, Drafts, Merged, Hidden, then the saved ones; `kind: open/review/mine/drafts/merged/hidden/saved`. `keys` are pr keys, newest update first. Hidden ones are only in Hidden |
+| `pr` (more) | as now | `hidden`, `methods:[{id, name, kind: command/github, inputs:[{id,label,options[]}]}]` (commands first, then what GitHub allows, named as on the PC), `method` (id of the PC's remembered choice), `run` |
+
+- A `view` is `{id, name, types[], statuses[], people[], filters:{priorities[], due, epics:[{key,name}], updated}, groupBy, sort}` with the values of
+  `HomeView.cs`: people `me`, `unassigned`, an account id or `group:<name>`; due `overdue/today/week/none`; updated `1/7/30/-7/-30`; groupBy
+  `users/status/epic/none`; sort `updated/priority/status/instatus/newest`. Left out = everything.
+- `pr.run`: `{id, name, state: running/done/failed/stopped, since, steps[], text, threadId}`. `steps` are short lines, the last is the one being done, at most 20.
+  `threadId` only when there is a chat of that run. Output is cleaned like a project's output. It leaves a day after it ended.
+- An input's `options` are the branches of a `{branch}`; without options it is typed. `id` is opaque, never the command's text. A method's `name` is the command's title;
+  a command without a title is called "Command", since its text never leaves the PC.
+
+## Requests
+
+| do | args | until |
+|---|---|---|
+| `open` (more) | `t:"board"`, `k`: the phone's own id of these filters (hex, at most 64), `view:{types, statuses, people, filters}` | 2 min |
+| `ask.send` (more) | `projectId` may be a link id: the new chat is about the linked project | as now |
+| `pr.hide` | `key, hidden: true/false` | 60 min |
+| `pr.close` | `key, head` | 1 min |
+| `pr.merge` (more) | `method`: an id of `methods`, `inputs:{id: value}`; `way` is still sent for GitHub's three | 1 min |
+| `pr.stop` | `key, run` | 1 min |
+
+- The phone filters what it has by the same rules at once, and asks the PC with `open board` when the filters can need more than it has. It never changes the PC's board or views.
+- `pr.merge`, `pr.close` and `pr.stop` are not sent while the PC is off. `merge` and `close` carry the `head` that was on the screen; another one is refused. Each is done at most once.
+- The PC takes only a `method` it offers for that pull request now, and fills the command itself. Typed values are data: quoted as on the PC, control characters refused, at most 200 characters.
+- A merge by command: `result` is `done` as soon as it runs, `run` tells the rest. While one runs, another merge or close of that pull request is refused.
