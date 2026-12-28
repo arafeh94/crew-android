@@ -5,5 +5,5 @@
   "description": "Crew on your phone: the board, Teams chats, calendar, pull requests and Crew AI, all through Crew on your Windows PC. Your PC does the work with its own sign-ins. The phone only needs My Apps.",
   "category": "Tools",
   "color": "#3B2018",
-  "windows": { "install": "package", "path": "Crew.App.exe", "family": "Crew_mapw9x6gtp3hc", "app": "App", "get": "https://github.com/arafeh94/Crew#install", "version": "1.0.364", "minOs": 22000 }
+  "windows": { "install": "package", "path": "Crew.App.exe", "family": "Crew_mapw9x6gtp3hc", "app": "App", "get": "https://github.com/arafeh94/Crew#install", "version": "1.0.365", "minOs": 22000 }
 }
