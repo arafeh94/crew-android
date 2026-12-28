@@ -3,4 +3,5 @@
         <item name="android:windowBackground">@color/page</item>
     </style>
     <color name="page">#FFF5F6F8</color>
+    <color name="icon_bg">#FFF5F5F7</color>
 </resources>
